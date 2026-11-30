@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="it" data-stile="brace">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Che Alimentazione Devastante</title>
+<meta name="description" content="Cosa mangi, a voce: calorie, proteine e peso. I dati restano sul telefono.">
+<meta name="theme-color" content="#120b09">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Che Alimentazione Devastante">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icone/icona-180.png">
+<link rel="icon" type="image/png" href="icone/icona-192.png">
+<link rel="stylesheet" href="stile.css">
+<script>
+  // lo stile scelto prima di disegnare, così non lampeggia
+  try { var s = JSON.parse(localStorage.getItem('alimentazione.preferenze') || '{}').stile; if (s) document.documentElement.dataset.stile = s; } catch (e) {}
+</script>
+</head>
+<body>
+<div class="bagliore" aria-hidden="true"></div>
+
+<header class="testata">
+  <div class="testata-testo">
+    <h1 id="titoloApp" class="titolo-app"><span class="titolo-su">Che Alimentazione</span><span class="titolo-giu">Devastante</span></h1>
+    <p id="dataGiorno" class="data-giorno"></p>
+  </div>
+  <button id="apriMenu" class="tasto-icona" type="button" aria-label="Menù: stile, microfono, copia per Claude, esporta">
+    <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+  </button>
+</header>
+
+<main id="vistaOggi" class="vista">
+  <nav class="giorni" aria-label="Cambia giorno">
+    <button id="giornoPrima" class="tasto-giorno" type="button" aria-label="Giorno prima">‹</button>
+    <button id="giornoNome" class="giorno-nome" type="button">Oggi</button>
+    <button id="giornoDopo" class="tasto-giorno" type="button" aria-label="Giorno dopo">›</button>
+  </nav>
+
+  <section class="carta carta-frase" aria-label="Cosa hai mangiato">
+    <div class="riga-frase">
+      <textarea id="frase" class="frase" rows="2" placeholder="Cosa hai mangiato?" autocomplete="off" autocorrect="on" autocapitalize="sentences" spellcheck="true" enterkeyhint="done"></textarea>
+      <button id="microfono" class="microfono" type="button" aria-label="Detta a voce">
+        <svg class="mic" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Zm6.5-3.5a1 1 0 1 0-2 0 4.5 4.5 0 0 1-9 0 1 1 0 1 0-2 0 6.5 6.5 0 0 0 5.5 6.42V20H8.5a1 1 0 1 0 0 2h7a1 1 0 1 0 0-2H13v-2.08a6.5 6.5 0 0 0 5.5-6.42Z"/></svg>
+        <svg class="stop" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+      </button>
+    </div>
+    <div id="statoVoce" class="stato-voce" hidden><span id="statoVoceTesto"></span><span id="ondaVoce" class="onda" hidden></span></div>
+    <div id="solite" class="solite" hidden></div>
+    <div id="anteprima" class="anteprima" hidden>
+      <div class="anteprima-testa">
+        <button id="sceltaPasto" class="chip" type="button"></button>
+        <button id="sceltaGiorno" class="chip" type="button" hidden></button>
+        <span id="anteprimaTotale" class="anteprima-totale"></span>
+      </div>
+      <div class="riga-tasti salva-riga">
+        <button id="salva" class="tasto-primario" type="button">Salva</button>
+      </div>
+      <p id="anteprimaAvviso" class="avviso" hidden></p>
+      <ul id="anteprimaVoci" class="voci"></ul>
+    </div>
+  </section>
+
+  <section id="riepilogo" class="carta riepilogo" aria-label="Il giorno">
+    <div class="kcal-riga">
+      <span id="kcalFatte" class="kcal-grande">0</span>
+      <span id="kcalObiettivo" class="kcal-obiettivo"></span>
+    </div>
+    <div class="barra" aria-hidden="true"><i id="kcalBarra"></i><b id="kcalSegno"></b></div>
+    <p id="mancano" class="mancano"></p>
+    <div class="macro">
+      <div class="macro-voce macro-p"><small>Proteine</small><b id="macroP">0</b><span id="macroPObiettivo"></span><div class="barra sottile"><i id="barraP"></i></div></div>
+      <div class="macro-voce macro-c"><small>Carboidrati</small><b id="macroC">0</b><span>g</span></div>
+      <div class="macro-voce macro-g"><small>Grassi</small><b id="macroG">0</b><span>g</span></div>
+    </div>
+  </section>
+
+  <section id="pasti" class="pasti" aria-label="I pasti del giorno"></section>
+
+  <section id="pesoVeloce" class="carta peso-veloce" hidden>
+    <label for="pesoVeloceCampo">Peso di stamattina</label>
+    <div class="peso-campo"><input id="pesoVeloceCampo" inputmode="decimal" placeholder="—" autocomplete="off"><span>kg</span>
+      <button id="pesoVeloceSalva" class="tasto-secondario" type="button">Salva</button></div>
+  </section>
+</main>
+
+<main id="vistaPeso" class="vista" hidden>
+  <section class="carta">
+    <h2 class="titolo-sez">Peso di stamattina</h2>
+    <p class="nota-sez">A digiuno, dopo il bagno.</p>
+    <div class="peso-campo grande"><input id="pesoCampo" inputmode="decimal" placeholder="—" autocomplete="off" aria-label="Peso in kg"><span>kg</span>
+      <button id="pesoSalva" class="tasto-primario" type="button">Salva</button></div>
+  </section>
+  <section class="carta">
+    <div class="titolo-riga"><h2 class="titolo-sez">Andamento</h2><div id="periodoPeso" class="scelte-piccole"></div></div>
+    <div class="grafico"><svg id="graficoPeso" role="img" aria-label="Peso giorno per giorno e media"></svg></div>
+    <div id="statPeso" class="stat"></div>
+  </section>
+  <section id="ricalcolo" class="carta ricalcolo"></section>
+  <section class="carta">
+    <h2 class="titolo-sez">Ultimi pesi</h2>
+    <ul id="listaPesi" class="lista-pesi"></ul>
+  </section>
+</main>
+
+<main id="vistaProfilo" class="vista" hidden>
+  <section class="carta">
+    <h2 class="titolo-sez">Obiettivi</h2>
+    <div class="campi">
+      <label class="campo"><span>Calorie al giorno</span><input id="obKcal" inputmode="numeric" placeholder="—"></label>
+      <label class="campo"><span>Proteine (g)</span><input id="obProteine" inputmode="numeric" placeholder="—"></label>
+      <label class="campo"><span>Ritmo voluto (kg al mese)</span><input id="obRitmo" inputmode="decimal" placeholder="—"></label>
+      <label class="campo"><span>Inizio della massa</span><input id="obInizio" type="date"></label>
+    </div>
+    <button id="salvaObiettivi" class="tasto-primario" type="button">Salva gli obiettivi</button>
+  </section>
+  <section class="carta">
+    <div class="titolo-riga"><h2 class="titolo-sez">Tu</h2><button id="incollaProfilo" class="chip" type="button">📥 Incolla profilo</button></div>
+    <div id="profiloTesto" class="profilo-testo"></div>
+  </section>
+  <section class="carta">
+    <h2 class="titolo-sez">Quello che ha imparato</h2>
+    <div id="imparato"></div>
+  </section>
+</main>
+
+<nav class="schede" aria-label="Sezioni">
+  <button class="scheda" data-vista="Oggi" type="button" aria-current="page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v8a2 2 0 0 1-2 2v8M5 3v5M9 3v5M17 21V3c-2.2 1.4-3.5 4-3.5 7.5 0 2 .9 3 2 3.2V21"/></svg><span>Oggi</span></button>
+  <button class="scheda" data-vista="Peso" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l5-5 4 3 7-8M15 7h5v5"/></svg><span>Peso</span></button>
+  <button class="scheda" data-vista="Profilo" type="button">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span>Profilo</span></button>
+</nav>
+
+<div id="velo" class="velo" hidden></div>
+<div id="foglio" class="foglio" role="dialog" aria-modal="true" aria-labelledby="foglioTitolo" hidden>
+  <div class="maniglia" aria-hidden="true"></div>
+  <div id="foglioCorpo"></div>
+</div>
+<div id="toast" class="toast" role="status" hidden><span id="toastTesto"></span><button id="toastAzione" type="button" hidden></button></div>
+
+<script src="edizione.js"></script>
+<script src="cibi.js"></script>
+<script src="analizza.js"></script>
+<script src="voce.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
