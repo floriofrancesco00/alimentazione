@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.02-0004';
-  const NOVITA = 'Sotto proteine, carboidrati e grassi: quanto manca («mancano 120») o «✓ fatto» in verde, come la fibra. Se gli obiettivi non sono impostati lo dice in grande, con «Incolla il profilo». «Copia per Claude» ora ha le calorie di ogni voce e le frasi dette.';
+  const VERSIONE = '2026.12.02-0028';
+  const NOVITA = 'Obiettivo di fibra tuo (Profilo → Obiettivi, o «fibra:» nel profilo); senza, 14 g ogni 1.000 kcal fino a 38 g. Il profilo legge anche carboidrati, grassi e fibra.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -133,13 +133,16 @@
     if (giorno && stato.storico && stato.storico.length) {
       const allora = stato.storico.filter(s => s.dal <= giorno).pop();
       if (allora && allora.kcal) ob = Object.assign({}, stato.obiettivo, { kcal: allora.kcal, proteine: allora.proteine || stato.obiettivo.proteine },
-        allora.carboidrati !== undefined ? { carboidrati: allora.carboidrati } : {}, allora.grassi !== undefined ? { grassi: allora.grassi } : {});
+        allora.carboidrati !== undefined ? { carboidrati: allora.carboidrati } : {}, allora.grassi !== undefined ? { grassi: allora.grassi } : {},
+        allora.fibra !== undefined ? { fibra: allora.fibra } : {});
     }
     const k = ob.kcal || null, p = ob.proteine || null;
     const gr = ob.grassi || (k ? cinque(k * 0.25 / 9) : null);
     const cAuto = k && p && gr ? cinque((k - p * 4 - gr * 9) / 4) : null;
     const c = ob.carboidrati || (cAuto > 0 ? cAuto : null);
-    return { k, p, c, gr, cAuto: !ob.carboidrati, grAuto: !ob.grassi };
+    // fibra: la sua, se no 14 g ogni 1.000 kcal fino ai 38 g dei maschi adulti (IOM), 30 senza calorie
+    const fib = ob.fibra || (k ? Math.min(38, cinque(k * 14 / 1000)) : 30);
+    return { k, p, c, gr, fib, cAuto: !ob.carboidrati, grAuto: !ob.grassi, fibAuto: !ob.fibra };
   }
   function presi(t, ob) {
     const r = { k: !!ob.k && t.k >= ob.k - 50, p: !!ob.p && t.p >= ob.p - 0.5, c: !!ob.c && t.c >= ob.c - 0.5, gr: !!ob.gr && t.gr >= ob.gr - 0.5 };
@@ -328,7 +331,7 @@
     };
     macro('p', t.p, ob.p); macro('c', t.c, ob.c); macro('gr', t.gr, ob.gr);
     // la fibra: indicazione delle linee guida americane, 14 g ogni 1.000 kcal (01/12/2026, chiesta da lui)
-    const obFib = ob.k ? cinque(ob.k * 14 / 1000) : 30;
+    const obFib = ob.fib;
     $('fibra').hidden = !voci.length;
     $('fibra').textContent = '';
     if (voci.length) {
@@ -1608,7 +1611,7 @@
   }
   function cambiaObiettivo(nuovo) {
     Object.assign(stato.obiettivo, nuovo);
-    stato.storico.push({ dal: oggi(), kcal: stato.obiettivo.kcal, proteine: stato.obiettivo.proteine, carboidrati: stato.obiettivo.carboidrati || null, grassi: stato.obiettivo.grassi || null, ritmo: stato.obiettivo.ritmo });
+    stato.storico.push({ dal: oggi(), kcal: stato.obiettivo.kcal, proteine: stato.obiettivo.proteine, carboidrati: stato.obiettivo.carboidrati || null, grassi: stato.obiettivo.grassi || null, fibra: stato.obiettivo.fibra || null, ritmo: stato.obiettivo.ritmo });
     scrivi();
   }
 
@@ -1620,6 +1623,8 @@
     const obG = obiettiviDel();
     $('obCarbo').value = ob.carboidrati || '';
     $('obGrassi').value = ob.grassi || '';
+    $('obFibra').value = ob.fibra || '';
+    $('obFibra').placeholder = obG.fib ? 'auto: ' + n0(obG.fib) : '—';
     $('obCarbo').placeholder = obG.c ? 'auto: ' + n0(obG.c) : '—';
     $('obGrassi').placeholder = obG.gr ? 'auto: ' + n0(obG.gr) : '—';
     $('notaObiettivi').textContent = (obG.cAuto || obG.grAuto) && obG.k ? 'Carboidrati e grassi lasciati vuoti si calcolano da soli: grassi un quarto delle calorie, carboidrati il resto. È una stima di partenza: se vuoi altri numeri, scrivili.' : '';
@@ -1683,13 +1688,14 @@
   }
   $('salvaObiettivi').addEventListener('click', () => {
     const kcal = numIt($('obKcal').value), pr = numIt($('obProteine').value), rit = numIt($('obRitmo').value), ini = $('obInizio').value || null;
-    const cb = numIt($('obCarbo').value), gs = numIt($('obGrassi').value);
+    const cb = numIt($('obCarbo').value), gs = numIt($('obGrassi').value), fb = numIt($('obFibra').value);
+    if (fb !== null && !(fb >= 10 && fb <= 80)) { mostraToast('Fibra fra 10 e 80 g'); return; }
     if (cb !== null && !(cb >= 50 && cb <= 900)) { mostraToast('Carboidrati fra 50 e 900 g'); return; }
     if (gs !== null && !(gs >= 20 && gs <= 300)) { mostraToast('Grassi fra 20 e 300 g'); return; }
     if (kcal !== null && !(kcal >= 1000 && kcal <= 6000)) { mostraToast('Calorie fra 1.000 e 6.000'); return; }
     if (pr !== null && !(pr >= 30 && pr <= 400)) { mostraToast('Proteine fra 30 e 400 g'); return; }
     if (rit !== null && !(rit >= -4 && rit <= 4)) { mostraToast('Ritmo fra −4 e +4 kg al mese'); return; }
-    cambiaObiettivo({ kcal: kcal ? Math.round(kcal) : null, proteine: pr ? Math.round(pr) : null, carboidrati: cb ? Math.round(cb) : null, grassi: gs ? Math.round(gs) : null, ritmo: rit === null ? 0 : rit, inizio: ini });
+    cambiaObiettivo({ kcal: kcal ? Math.round(kcal) : null, proteine: pr ? Math.round(pr) : null, carboidrati: cb ? Math.round(cb) : null, grassi: gs ? Math.round(gs) : null, fibra: fb ? Math.round(fb) : null, ritmo: rit === null ? 0 : rit, inizio: ini });
     mostraToast('Obiettivi salvati');
     disegnaOggi();
   });
@@ -1719,6 +1725,7 @@
     if (n('proteine')) ob.proteine = Math.round(n('proteine'));
     if (n('carboidrati')) ob.carboidrati = Math.round(n('carboidrati'));
     if (n('grassi')) ob.grassi = Math.round(n('grassi'));
+    if (n('fibra')) ob.fibra = Math.round(n('fibra'));
     if (campi.ritmo) ob.ritmo = n('ritmo');
     const ini = campi['inizio massa'] || campi.inizio;
     if (ini && /^\d{4}-\d{2}-\d{2}$/.test(ini)) ob.inizio = ini;
@@ -1774,7 +1781,7 @@
     const ob = stato.obiettivo, t = tendenza(), r = ritmo(14), dsp = dispendio();
     const righe = ['# ' + ED.titolo + ' — per Claude (' + dataCorta(oggi()) + '/' + daIso(oggi()).getFullYear() + ')'];
     const obM = obiettiviDel();
-    righe.push('Obiettivo: ' + (ob.kcal ? n0(ob.kcal) + ' kcal' : 'calorie non impostate') + (ob.proteine ? ' · ' + ob.proteine + ' g proteine' : '') + (obM.c ? ' · ' + obM.c + ' g carboidrati' + (obM.cAuto ? ' (auto)' : '') : '') + (obM.gr ? ' · ' + obM.gr + ' g grassi' + (obM.grAuto ? ' (auto)' : '') : '') + (ob.ritmo !== null && ob.ritmo !== undefined ? ' · ritmo voluto ' + (ob.ritmo >= 0 ? '+' : '') + n1(ob.ritmo) + ' kg/mese' : '') + (ob.inizio ? ' · massa dal ' + ob.inizio : ''));
+    righe.push('Obiettivo: ' + (ob.kcal ? n0(ob.kcal) + ' kcal' : 'calorie non impostate') + (ob.proteine ? ' · ' + ob.proteine + ' g proteine' : '') + (obM.c ? ' · ' + obM.c + ' g carboidrati' + (obM.cAuto ? ' (auto)' : '') : '') + (obM.gr ? ' · ' + obM.gr + ' g grassi' + (obM.grAuto ? ' (auto)' : '') : '') + ' · ' + obM.fib + ' g fibra' + (ob.ritmo !== null && ob.ritmo !== undefined ? ' · ritmo voluto ' + (ob.ritmo >= 0 ? '+' : '') + n1(ob.ritmo) + ' kg/mese' : '') + (ob.inizio ? ' · massa dal ' + ob.inizio : ''));
     if (t.length) righe.push('Peso: media ' + g1(t[t.length - 1].m) + ' kg (ultimo ' + g1(t[t.length - 1].kg) + ' il ' + dataCorta(t[t.length - 1].d) + ')' + (r !== null ? ' · ritmo ' + (r >= 0 ? '+' : '') + nf2.format(r) + ' kg/sett' : ''));
     if (dsp.pronto) righe.push('Dispendio stimato: ' + n0(dsp.tdee) + ' kcal (28 giorni, ' + dsp.giorni + ' segnati, peso ' + (dsp.delta >= 0 ? '+' : '') + n1(dsp.delta) + ' kg) · proposta ' + n0(dsp.proposta) + ' kcal');
     else righe.push('Dispendio stimato: non ancora (' + dsp.giorni + ' giorni segnati e ' + dsp.pesi + ' pesate negli ultimi 28)');
