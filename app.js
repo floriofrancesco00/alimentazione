@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-2046';
-  const NOVITA = 'Legge la tua frase della cena così com’è: «mezza torta salata composta da tre fette di una torta salata fatta con…» e «Quindi fai metà di tutto questo». «Una coppa di gelato alla crema» senza parole avanzate. Nuovo: 🗑 accanto a ogni pasto per cancellarlo tutto (con Annulla).';
+  const VERSIONE = '2026.12.02-0004';
+  const NOVITA = 'Sotto proteine, carboidrati e grassi: quanto manca («mancano 120») o «✓ fatto» in verde, come la fibra. Se gli obiettivi non sono impostati lo dice in grande, con «Incolla il profilo». «Copia per Claude» ora ha le calorie di ogni voce e le frasi dette.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -306,7 +306,12 @@
       else { m.append('Mancano '); elenco(); }
       if (t.k - ob.k > 300) m.append(' · ', el('b', 'sopra', n0(t.k - ob.k) + ' kcal sopra'));
     } else {
-      m.append('Metti le calorie da fare in ', el('b', '', 'Profilo → Obiettivi'));
+      // senza obiettivi non si può dire niente: si chiedono qui, in grande (02/12/2026: sul suo telefono mancavano)
+      m.appendChild(el('b', 'senza-obiettivi', 'Mancano gli obiettivi: senza, non so dirti quanto ti manca.'));
+      const r = el('span', 'scelte-obiettivi');
+      r.appendChild(tasto('chip', '📥 Incolla il profilo', () => $('incollaProfilo').click()));
+      r.appendChild(tasto('chip', '✏️ Scrivili', () => vai('Profilo')));
+      m.appendChild(r);
     }
     const macro = (k, val, obiettivo) => {
       const id = { p: 'P', c: 'C', gr: 'G' }[k];
@@ -315,6 +320,11 @@
       $('barra' + id).style.width = obiettivo ? Math.min(100, val / obiettivo * 100).toFixed(1) + '%' : '0%';
       $('barra' + id).parentElement.hidden = !obiettivo;
       $('tile' + id).classList.toggle('preso', !!pr[k]);
+      // sotto ogni riquadro: quanto manca, o preso (02/12/2026: «come la fibra, che si vede chiaramente»)
+      const st = $('stato' + id);
+      st.textContent = !obiettivo ? 'obiettivo?' : pr[k] ? '✓ fatto' + (val - obiettivo >= 1 ? ' · +' + n0(val - obiettivo) : '') : 'mancano ' + n0(obiettivo - val);
+      st.className = 'macro-stato' + (!obiettivo ? ' manca-obiettivo' : pr[k] ? ' fatto' : '');
+      st.onclick = obiettivo ? null : () => vai('Profilo');
     };
     macro('p', t.p, ob.p); macro('c', t.c, ob.c); macro('gr', t.gr, ob.gr);
     // la fibra: indicazione delle linee guida americane, 14 g ogni 1.000 kcal (01/12/2026, chiesta da lui)
@@ -323,7 +333,8 @@
     $('fibra').textContent = '';
     if (voci.length) {
       $('fibra').append('🌾 Fibra ', el('b', '', n0(t.fib) + ' g'), ' / ' + n0(obFib) + ' g');
-      if (t.fib >= obFib - 0.5) $('fibra').appendChild(el('b', 'fatto', ' ✓'));
+      if (t.fib >= obFib - 0.5) $('fibra').appendChild(el('b', 'fatto', ' ✓ presa'));
+      else $('fibra').append(' · mancano ' + n0(obFib - t.fib) + ' g');
       $('fibra').classList.toggle('preso', t.fib >= obFib - 0.5);
     }
     const fila = giornoVisto === oggi() && ob.k ? diFila() : 0;
@@ -1751,8 +1762,11 @@
     let s = dataCorta(d) + ' ' + GIORNI[daIso(d).getDay()].slice(0, 3) + ': ' + (voci.length ? n0(t.k) + ' kcal · P ' + n0(t.p) + ' · C ' + n0(t.c) + ' · G ' + n0(t.gr) : 'niente segnato') + (peso ? ' · peso ' + g1(peso) : '');
     for (const p of PASTI) {
       const qui = voci.filter(v => v.pasto === p);
-      if (qui.length) s += '\n  ' + NOME_PASTO_1[p].toLowerCase() + ': ' + qui.map(v => v.nome + ' ' + g1(v.g) + ' g').join('; ');
+      if (qui.length) s += '\n  ' + NOME_PASTO_1[p].toLowerCase() + ': ' + qui.map(v => v.nome + ' ' + g1(v.g) + ' g ' + n0(v.k) + ' kcal' + (v.quota && v.quota !== 1 ? ' (' + quotaTesto(v.quota) + ' di ' + g1(v.intero ? v.intero.g : v.g / v.quota) + ' g)' : '')).join('; ');
     }
+    // le frasi dette, per controllare che le abbia lette giuste (02/12/2026)
+    const frasi = [...new Set(voci.map(v => v.testo).filter(Boolean))];
+    for (const f of frasi) s += '\n  frase: «' + f + '»';
     return s;
   }
   function testoClaude(giorni) {

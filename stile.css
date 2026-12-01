@@ -456,3 +456,9 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
 .pasto-testa .tasto-icona.piccolo { width: 34px; height: 34px; font-size: 16px; margin-left: 8px; background: var(--riempi); border: 0; border-radius: 10px; }
 .pasto-testa > span { margin-left: auto; }
 .pasto-testa { align-items: center; }
+/* 02/12/2026: quanto manca sotto ogni riquadro, obiettivi mancanti */
+.macro-stato { display: block; margin-top: 5px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--testo-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.macro-stato.fatto { color: var(--ok); }
+.macro-stato.manca-obiettivo { color: var(--kcal); text-decoration: underline; cursor: pointer; }
+.mancano .senza-obiettivi { display: block; color: var(--kcal-scritta); margin-bottom: 6px; }
+.scelte-obiettivi { display: flex; flex-wrap: wrap; gap: 6px; }
