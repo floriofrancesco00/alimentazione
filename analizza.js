@@ -582,12 +582,9 @@
   }
 
   // I grammi di un alimento da numero, unità e misura; poi calorie e macro.
-  // parole al singolare che finiscono in -e: per loro la -e non vuol dire plurale
-  const SINGOLARI_IN_E = new Set(['pane', 'latte', 'te', 'the', 'caffe', 'miele', 'sale', 'pesce', 'salmone', 'carne', 'dolce',
-    'bevande', 'cereale']);
   function misura(c, num, unita, mis, testo, detto) {
     mis = mis || 1;
-    let g, come;
+    let g, come, dubbio = null;
     const pz = c.u && c.u.pezzo;
     const mia = (k) => PORZ_MIE[c.id + (k ? '|' + k : '')];
     if (unita && unita in PESO) {
@@ -598,15 +595,19 @@
       g = (num === null ? 1 : num) * perUnita;
       come = unita;
     } else if (num !== null) {
-      // un numero senza unità: grammi se grande, pezzi se piccolo (e per le cose minuscole come mandorle o acini).
-      // Al plurale sono pezzi anche da 10 in su: «10 banane», «12 uova», «20 fragole» (01/12/2026: «10 banane» erano
-      // diventate 10 grammi), finché il totale è da mangiare; «200 di pollo» e «150 patate» restano grammi.
-      const minuscolo = pz && pz <= 5;
-      const ultima = String(detto || '').trim().split(' ').pop();
-      const plurale = !!ultima && !SINGOLARI_IN_E.has(ultima) && (ultima === 'uova' || /[ei]$/.test(ultima));
-      const aPezzi = pz && plurale && num <= 60 && num * pz <= 3000;
-      if (!aPezzi && ((num >= 10 && !(minuscolo && num <= 60)) || (num >= 10 && !pz && c.d >= 20))) { g = num; come = 'grammi'; }
-      else { g = num * (mia('pezzo') || pz || mia() || c.d); come = 'pezzi'; }
+      // Un numero senza unità dice QUANTI («10 banane», «12 uova», «2 mele»): regola sua del 01/12/2026, i grammi li
+      // dice lui («200 grammi di pollo»). Se a pezzi non sta in piedi (200 petti di pollo = 30 kg, 100 pane = 5 kg) o il
+      // cibo non ha un pezzo, sono grammi; ma è un'ipotesi, e l'app chiede conferma prima di salvare (`dubbio`). Anche
+      // tanti pezzi che pesano più di un chilo e mezzo si confermano.
+      const pzv = mia('pezzo') || pz;
+      const aPezzi = pz ? (num <= 60 && num * pzv <= 3000) : num < 10;
+      if (aPezzi) {
+        g = num * (pzv || mia() || c.d); come = 'pezzi';
+        if (num >= 2 && g > 1500) dubbio = { grammi: num };
+      } else {
+        g = num; come = 'grammi';
+        dubbio = { pezzi: pz && num * pzv <= 3000 ? Math.round(num * pzv) : null };
+      }
     } else {
       g = mia() || c.d;
       come = 'porzione';
@@ -617,7 +618,7 @@
     return {
       cibo: c.id, nome: c.n, g: Math.round(g * 10) / 10, k: Math.round(c.k * f), p: r1(c.p * f), c: r1(c.c * f), gr: r1(c.g * f),
       fib: r1((c.fib || 0) * f), n: num, unita: unita || null, come, misura: mis, stima: c.f !== undefined && !/^USDA/.test(c.f),
-      fonte: c.f || 'tuo', testo
+      fonte: c.f || 'tuo', testo, dubbio
     };
   }
 

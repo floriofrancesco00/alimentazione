@@ -69,6 +69,7 @@
       <p id="anteprimaGiorno" class="anteprima-giorno" hidden></p>
       <p id="anteprimaAvviso" class="avviso" hidden></p>
       <div id="anteprimaIgnote" class="ignote" hidden></div>
+      <div id="anteprimaDubbi" class="dubbi" hidden></div>
       <ul id="anteprimaVoci" class="voci"></ul>
     </div>
   </section>
@@ -82,10 +83,11 @@
     <div class="barra" aria-hidden="true"><i id="kcalBarra"></i><b id="kcalSegno"></b></div>
     <p id="mancano" class="mancano"></p>
     <div class="macro">
-      <div class="macro-voce macro-p"><small>Proteine</small><b id="macroP">0</b><span id="macroPObiettivo"></span><div class="barra sottile"><i id="barraP"></i></div></div>
-      <div class="macro-voce macro-c"><small>Carboidrati</small><b id="macroC">0</b><span>g</span></div>
-      <div class="macro-voce macro-g"><small>Grassi</small><b id="macroG">0</b><span>g</span></div>
+      <div id="tileP" class="macro-voce macro-p"><small>Proteine<em class="spunta" aria-label="preso">✓</em></small><b id="macroP">0</b><span id="macroPObiettivo"></span><div class="barra sottile"><i id="barraP"></i></div></div>
+      <div id="tileC" class="macro-voce macro-c"><small>Carboidrati<em class="spunta" aria-label="preso">✓</em></small><b id="macroC">0</b><span id="macroCObiettivo">g</span><div class="barra sottile"><i id="barraC"></i></div></div>
+      <div id="tileG" class="macro-voce macro-g"><small>Grassi<em class="spunta" aria-label="preso">✓</em></small><b id="macroG">0</b><span id="macroGObiettivo">g</span><div class="barra sottile"><i id="barraG"></i></div></div>
     </div>
+    <p id="diFila" class="di-fila" hidden></p>
   </section>
 
   <section id="pasti" class="pasti" aria-label="I pasti del giorno"></section>
@@ -110,6 +112,10 @@
     <div id="statPeso" class="stat"></div>
   </section>
   <section class="carta">
+    <h2 class="titolo-sez">Il mese</h2>
+    <div id="meseInPeso" class="calendario"></div>
+  </section>
+  <section class="carta">
     <h2 class="titolo-sez">Calorie degli ultimi 14 giorni</h2>
     <div class="grafico basso"><svg id="graficoKcal" role="img" aria-label="Calorie giorno per giorno con la linea dell'obiettivo"></svg></div>
     <p id="notaKcal" class="nota"></p>
@@ -128,9 +134,12 @@
     <div class="campi">
       <label class="campo"><span>Calorie al giorno</span><input id="obKcal" inputmode="numeric" placeholder="—"></label>
       <label class="campo"><span>Proteine (g)</span><input id="obProteine" inputmode="numeric" placeholder="—"></label>
+      <label class="campo"><span>Carboidrati (g)</span><input id="obCarbo" inputmode="numeric" placeholder="—"></label>
+      <label class="campo"><span>Grassi (g)</span><input id="obGrassi" inputmode="numeric" placeholder="—"></label>
       <label class="campo"><span>Ritmo voluto (kg al mese)</span><input id="obRitmo" inputmode="decimal" placeholder="—"></label>
       <label class="campo"><span>Inizio della massa</span><input id="obInizio" type="date"></label>
     </div>
+    <p id="notaObiettivi" class="nota"></p>
     <button id="salvaObiettivi" class="tasto-primario" type="button">Salva gli obiettivi</button>
   </section>
   <section class="carta">
