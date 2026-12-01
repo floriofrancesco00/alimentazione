@@ -547,8 +547,10 @@
       // «un'ombra», «un cono», «un calice»: il nome stesso è un'unità di quell'alimento
       const nomeUnico = (x.nomeParole || '').split(' ');
       if (!unita && num0 !== null && nomeUnico.length === 1 && c.u) {
-        const u1 = UNITA_PLURALI[nomeUnico[0]] || nomeUnico[0];
-        if (u1 in c.u) unita = u1;
+        // anche al plurale: «10 pomodorini» sono dieci pomodorini, non dieci pomodori
+        const w0 = nomeUnico[0];
+        const u1 = [UNITA_PLURALI[w0], w0, w0.replace(/i$/, 'o'), w0.replace(/e$/, 'a')].find(u => u && u in c.u);
+        if (u1) unita = u1;
       }
       const parolaMisura = g.misuraParola || x.misuraParola;
       if (parolaMisura) {
@@ -557,7 +559,7 @@
         if (c.u && (parolaMisura in c.u || sing in c.u) && !unita) unita = parolaMisura in c.u ? parolaMisura : sing;
         else mis *= MISURE[parolaMisura];
       }
-      const voce = misura(c, num0, unita, mis, parole.map(w => w.p).join(' '));
+      const voce = misura(c, num0, unita, mis, parole.map(w => w.p).join(' '), x.nomeParole);
       voce.incerto = !!x.incerto;
       voce.paroleNome = x.nomeParole || '';
       if (x.incerto) voce.sentito = x.nomeParole;
@@ -580,7 +582,10 @@
   }
 
   // I grammi di un alimento da numero, unità e misura; poi calorie e macro.
-  function misura(c, num, unita, mis, testo) {
+  // parole al singolare che finiscono in -e: per loro la -e non vuol dire plurale
+  const SINGOLARI_IN_E = new Set(['pane', 'latte', 'te', 'the', 'caffe', 'miele', 'sale', 'pesce', 'salmone', 'carne', 'dolce',
+    'bevande', 'cereale']);
+  function misura(c, num, unita, mis, testo, detto) {
     mis = mis || 1;
     let g, come;
     const pz = c.u && c.u.pezzo;
@@ -593,9 +598,14 @@
       g = (num === null ? 1 : num) * perUnita;
       come = unita;
     } else if (num !== null) {
-      // un numero senza unità: grammi se grande, pezzi se piccolo (e per le cose minuscole come mandorle o acini)
+      // un numero senza unità: grammi se grande, pezzi se piccolo (e per le cose minuscole come mandorle o acini).
+      // Al plurale sono pezzi anche da 10 in su: «10 banane», «12 uova», «20 fragole» (01/12/2026: «10 banane» erano
+      // diventate 10 grammi), finché il totale è da mangiare; «200 di pollo» e «150 patate» restano grammi.
       const minuscolo = pz && pz <= 5;
-      if ((num >= 10 && !(minuscolo && num <= 60)) || (num >= 10 && !pz && c.d >= 20)) { g = num; come = 'grammi'; }
+      const ultima = String(detto || '').trim().split(' ').pop();
+      const plurale = !!ultima && !SINGOLARI_IN_E.has(ultima) && (ultima === 'uova' || /[ei]$/.test(ultima));
+      const aPezzi = pz && plurale && num <= 60 && num * pz <= 3000;
+      if (!aPezzi && ((num >= 10 && !(minuscolo && num <= 60)) || (num >= 10 && !pz && c.d >= 20))) { g = num; come = 'grammi'; }
       else { g = num * (mia('pezzo') || pz || mia() || c.d); come = 'pezzi'; }
     } else {
       g = mia() || c.d;

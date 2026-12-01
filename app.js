@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-1619';
-  const NOVITA = 'Le frasi salvate male si sistemano con un tocco, il giorno detto conta, ogni voce dice da dove viene';
+  const VERSIONE = '2026.12.01-1851';
+  const NOVITA = '«10 banane» ora sono dieci banane (prima diventavano 10 grammi), anche 12 uova, 20 fragole, 10 pomodorini. Il roast beef conta come manzo cotto. «Da sistemare» dice giorno e ora di salvataggio e trova la stessa frase salvata due volte.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -177,16 +177,42 @@
   // la frase dice un giorno («questa mattina») diverso da quello in cui è salvata, compare qui e si sistema con un tocco.
   const giornoDiOra = ms => iso(new Date(ms - ORA_CAMBIO * 3600000));
   const firma = voci => voci.map(x => x.cibo + ':' + Math.round(x.g)).sort().join(',');
+  const oraDi = ms => { const d = new Date(ms); return d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const doveE = v => nomeGiorno(v.d).toLowerCase() + ' (' + dataCorta(v.d) + ')' + (v.t ? ' alle ' + oraDi(v.t) : '');
   function frasiDaSistemare() {
     const dal = piu(oggi(), -14);
-    const gruppi = new Map();
+    const tutti = new Map();
     for (const v of stato.voci) {
-      if (!v.gid || !v.testo || v.d < dal || v.rivista) continue;
-      if (!gruppi.has(v.gid)) gruppi.set(v.gid, []);
-      gruppi.get(v.gid).push(v);
+      if (!v.gid || !v.testo || v.d < dal) continue;
+      if (!tutti.has(v.gid)) tutti.set(v.gid, []);
+      tutti.get(v.gid).push(v);
     }
+    const gruppi = new Map([...tutti].filter(([, voci]) => !voci.some(x => x.rivista)));
     const fuori = [];
+    // la stessa frase salvata due volte (una lunga, o due salvataggi a meno di 15 minuti): si tiene quella letta con
+    // l'interprete più nuovo, a pari quella salvata dopo; l'altra si propone di cancellarla
+    const perTesto = new Map();
+    for (const [gid, voci] of tutti) {
+      const k = voci[0].testo.trim().toLowerCase();
+      if (!perTesto.has(k)) perTesto.set(k, []);
+      perTesto.get(k).push({ gid, voci });
+    }
+    const doppioni = new Set();
+    for (const [k, lista] of perTesto) {
+      if (lista.length < 2) continue;
+      const meglio = (a, b) => ((b.voci[0].iv || 0) - (a.voci[0].iv || 0)) || ((b.voci[0].t || 0) - (a.voci[0].t || 0));
+      lista.sort(meglio);
+      const tiene = lista[0];
+      for (const x of lista.slice(1)) {
+        if (!gruppi.has(x.gid)) continue;
+        const vicini = Math.abs((x.voci[0].t || 0) - (tiene.voci[0].t || 0)) < 15 * 60000;
+        if (k.length < 40 && !vicini) continue;   // «una banana» due volte in un giorno può essere vera
+        doppioni.add(x.gid);
+        fuori.push({ gid: x.gid, voci: x.voci, doppione: true, tiene: tiene.voci, prima: totali(x.voci), dopo: totali(tiene.voci) });
+      }
+    }
     for (const [gid, voci] of gruppi) {
+      if (doppioni.has(gid)) continue;
       const v0 = voci[0];
       const chiaveC = v0.testo + '|' + voci.length;
       let r = riletture.get(gid);
@@ -205,6 +231,14 @@
   function sistemaFrase(f) {
     const prima = stato.voci.slice();
     const via = new Set(f.voci.map(x => x.id));
+    if (f.doppione) {
+      stato.voci = stato.voci.filter(x => !via.has(x.id));
+      if (!scrivi()) { stato.voci = prima; return; }
+      riletture.delete(f.gid);
+      disegnaOggi();
+      mostraToast('Cancellato il doppione (' + n0(f.prima.k) + ' kcal)', 'Annulla', () => { stato.voci = prima; scrivi(); disegnaOggi(); }, 10000);
+      return;
+    }
     const vecchioPasto = cibo => (f.voci.find(x => x.cibo === cibo) || f.voci[0]).pasto;
     const ora = f.voci[0].t || Date.now();
     const nuove = f.cambia
@@ -228,9 +262,26 @@
       c.appendChild(el('h2', 'titolo-sez', 'Da sistemare'));
       const testo = f.voci[0].testo;
       c.appendChild(el('p', 'frase-vecchia', '«' + (testo.length > 120 ? testo.slice(0, 118) + '…' : testo) + '»'));
+      if (f.doppione) {
+        const p = el('p', 'confronto');
+        p.append('Questa frase è salvata due volte: in ', el('b', '', doveE(f.voci[0])), ' (' + n0(f.prima.k) + ' kcal) e in ',
+          el('b', '', doveE(f.tiene[0])), ' (' + n0(f.dopo.k) + ' kcal). Tengo la seconda e cancello la prima.');
+        c.appendChild(p);
+        const r = el('div', 'riga-tasti');
+        r.appendChild(tasto('tasto-primario', 'Cancella il doppione', () => sistemaFrase(f)));
+        r.appendChild(tasto('tasto-secondario', 'Lascia così', () => { f.voci.forEach(x => { x.rivista = true; }); scrivi(); disegnaOggi(); }));
+        c.appendChild(r);
+        box.appendChild(c);
+        continue;
+      }
+      if (!f.spostare) {
+        const p = el('p', 'confronto');
+        p.append('Salvata in ', el('b', '', doveE(f.voci[0])), '.');
+        c.appendChild(p);
+      }
       if (f.spostare) {
         const p = el('p', 'confronto');
-        p.append('È salvata in ', el('b', '', nomeGiorno(f.voci[0].d).toLowerCase() + ' (' + dataCorta(f.voci[0].d) + ')'), ', ma la frase parla di ',
+        p.append('È salvata in ', el('b', '', doveE(f.voci[0])), ', ma la frase parla di ',
           el('b', '', nomeGiorno(f.giusto).toLowerCase() + ' (' + dataCorta(f.giusto) + ')'), '.');
         c.appendChild(p);
       }
@@ -548,7 +599,7 @@
       const g = numIt(campo.value);
       if (!(g >= 0)) { nota.textContent = 'Scrivi i grammi'; return; }
       const r = ricalcolaVoce(v, g);
-      nota.textContent = 'grammi · ' + n0(r.k) + ' kcal · P ' + g1(r.p) + ' · C ' + g1(r.c) + ' · G ' + g1(r.gr);
+      nota.textContent = 'grammi · ' + n0(r.k) + ' kcal · prot ' + g1(r.p) + ' · carb ' + g1(r.c) + ' · grassi ' + g1(r.gr);
     };
     campo.addEventListener('input', aggiorna);
     aggiorna();
@@ -564,7 +615,7 @@
   function valori100(id) {
     const c = A.cibo(id);
     if (!c) return '—';
-    return n0(c.k) + ' kcal · P ' + g1(c.p) + ' · C ' + g1(c.c) + ' · G ' + g1(c.g);
+    return n0(c.k) + ' kcal · prot ' + g1(c.p) + ' · carb ' + g1(c.c) + ' · grassi ' + g1(c.g);
   }
 
   function modificaAnteprima(i) {
