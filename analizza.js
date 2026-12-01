@@ -240,6 +240,9 @@
     let giorno = 0;
     if (/ (l )?altro ?ieri | avantieri /.test(t)) giorno = -2;
     else if (/ ieri /.test(t)) giorno = -1;
+    // il giorno detto: «questa mattina», «stamani», «adesso», «oggi» vogliono dire oggi anche se sta guardando un altro
+    // giorno (01/12/2026: la sua frase «Questa mattina ho mangiato…» era finita in ieri)
+    const giornoDetto = giorno !== 0 || / (oggi|stamattina|stamani|stamane|stasera|stanotte|questa mattina|questa sera|adesso|in questo momento) /.test(t);
 
     // pasti: dove sono nella frase
     const segni = [];
@@ -324,9 +327,10 @@
           // «un panino con la bresaola»: il panino è il pane, la bresaola a parte
           const pasto = prima.pasto;
           Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto, paroleNome: 'panino' });
-        } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || (cp.cat === 'piatti' && !/^insalata/.test(cp.id)))) {
+        } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || cp.cat === 'piatti')) {
           const ingredienti = new Set((cp.ric || []).map(([id]) => id));
-          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat) ||
+          const insalata = /^insalata/.test(cp.id);
+          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || (!insalata && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
             ((cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
           if (trovate.every(dentro)) {
             scalaPiatti([prima].concat(trovate));   // «… con 120 g di pasta» misura il piatto
@@ -345,14 +349,16 @@
         }
       }
     }
+    const vaga = v => v.come === 'porzione' || ((v.n === null || v.n === undefined || v.n === 1) && (v.misura || 1) === 1 && v.come !== 'peso' && v.come !== 'grammi');
+    const precisa = v => v.come === 'peso' || v.come === 'grammi' || (v.n !== null && v.n !== undefined && v.n !== 1);
     for (let i = 0; i < voci.length; i++) {
       const v = voci[i];
-      if (v.sconosciuto || v.come !== 'porzione') continue;
-      if (voci.slice(i + 1).some(w => w.cibo === v.cibo && w.come !== 'porzione' && w.pasto === v.pasto)) v.via = true;
+      if (v.sconosciuto || !vaga(v)) continue;
+      if (voci.some((w, j) => j !== i && !w.via && w.cibo === v.cibo && w.pasto === v.pasto && precisa(w))) v.via = true;
     }
     for (let i = voci.length - 1; i >= 0; i--) if (voci[i].via) voci.splice(i, 1);
     const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
-    return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, avvisi, testo };
+    return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, giornoDetto, avvisi, testo };
   }
 
   // «una frittata di 3 uova», «pasta al ragù con 120 g di pasta»: un ingrediente del piatto detto con la sua quantità
@@ -636,7 +642,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 2, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

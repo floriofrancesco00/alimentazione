@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-1546';
-  const NOVITA = 'Parole non capite da toccare, prodotti col codice a barre, calorie di 14 giorni';
+  const VERSIONE = '2026.12.01-1619';
+  const NOVITA = 'Le frasi salvate male si sistemano con un tocco, il giorno detto conta, ogni voce dice da dove viene';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -77,7 +77,8 @@
     catch (e) { memoriaPiena = true; mostraToast('Memoria del telefono piena: non ho salvato. Esporta i dati dal menù'); return false; }
   }
   function scriviPref() { try { localStorage.setItem(CHIAVE_PREF, JSON.stringify(pref)); } catch (e) { /* le preferenze non sono vitali */ } }
-  function ricaricaInterprete() { A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni, ignora: stato.ignora || [] }); }
+  const riletture = new Map();   // gid → la frase riletta con l'interprete di adesso (per «Da sistemare»)
+  function ricaricaInterprete() { riletture.clear(); A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni, ignora: stato.ignora || [] }); }
   ricaricaInterprete();
 
   const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -111,7 +112,7 @@
     const o = oggi();
     const n = giornoDellaMassa(o);
     $('dataGiorno').textContent = dataLunga(o).replace(/^./, c => c.toUpperCase()) + (n ? ' · giorno ' + n + ' della massa' : '');
-    $('giornoNome').textContent = nomeGiorno(giornoVisto);
+    $('giornoNome').textContent = nomeGiorno(giornoVisto) + (giornoVisto !== o ? ' ' + dataCorta(giornoVisto) + ' · torna a oggi' : '');
     $('giornoNome').classList.toggle('non-oggi', giornoVisto !== o);
     $('giornoDopo').disabled = giornoVisto >= o;
   }
@@ -167,6 +168,91 @@
     // il peso veloce: oggi, se non è ancora segnato
     $('pesoVeloce').hidden = !(giornoVisto === oggi() && stato.pesi[oggi()] === undefined);
     disegnaSolite();
+    disegnaDaSistemare();
+  }
+
+  // ================================================================ frasi da sistemare (01/12/2026)
+  // La sua prima giornata era stata salvata con l'interprete vecchio (whey quattro volte, verdure doppie) e per di più in
+  // ieri invece che oggi. Ogni frase degli ultimi 14 giorni si rilegge con l'interprete di adesso: se viene diversa, o se
+  // la frase dice un giorno («questa mattina») diverso da quello in cui è salvata, compare qui e si sistema con un tocco.
+  const giornoDiOra = ms => iso(new Date(ms - ORA_CAMBIO * 3600000));
+  const firma = voci => voci.map(x => x.cibo + ':' + Math.round(x.g)).sort().join(',');
+  function frasiDaSistemare() {
+    const dal = piu(oggi(), -14);
+    const gruppi = new Map();
+    for (const v of stato.voci) {
+      if (!v.gid || !v.testo || v.d < dal || v.rivista) continue;
+      if (!gruppi.has(v.gid)) gruppi.set(v.gid, []);
+      gruppi.get(v.gid).push(v);
+    }
+    const fuori = [];
+    for (const [gid, voci] of gruppi) {
+      const v0 = voci[0];
+      const chiaveC = v0.testo + '|' + voci.length;
+      let r = riletture.get(gid);
+      if (!r || r.chiave !== chiaveC) { r = Object.assign(A.analizza(v0.testo), { chiave: chiaveC }); riletture.set(gid, r); }
+      const buone = r.voci.filter(x => !x.sconosciuto && x.g > 0);
+      if (!buone.length) continue;
+      const scritta = v0.t ? giornoDiOra(v0.t) : v0.d;
+      const giusto = r.giornoDetto ? piu(scritta, r.giorno || 0) : v0.d;
+      const spostare = giusto !== v0.d && giusto <= oggi();
+      const cambia = (!v0.iv || v0.iv < A.VERSIONE) && firma(voci) !== firma(buone);
+      if (!spostare && !cambia) continue;
+      fuori.push({ gid, voci, r, buone, giusto: spostare ? giusto : v0.d, spostare, cambia, prima: totali(voci), dopo: totali(buone), mano: voci.some(x => x.mano) });
+    }
+    return fuori.sort((a, b) => (b.voci[0].t || 0) - (a.voci[0].t || 0));
+  }
+  function sistemaFrase(f) {
+    const prima = stato.voci.slice();
+    const via = new Set(f.voci.map(x => x.id));
+    const vecchioPasto = cibo => (f.voci.find(x => x.cibo === cibo) || f.voci[0]).pasto;
+    const ora = f.voci[0].t || Date.now();
+    const nuove = f.cambia
+      ? f.buone.map((x, i) => vocePronta(x, i, f.gid, f.giusto, ora, x.pasto || f.r.pasto || vecchioPasto(x.cibo), f.voci[0].testo))
+      : f.voci.map(x => Object.assign({}, x, { d: f.giusto }));
+    stato.voci = stato.voci.filter(x => !via.has(x.id)).concat(nuove);
+    if (!scrivi()) { stato.voci = prima; return; }
+    riletture.delete(f.gid);
+    giornoVisto = f.giusto;
+    disegnaOggi();
+    suonaGesto('peso');
+    mostraToast('Sistemata: ' + n0(totali(nuove).k) + ' kcal in ' + nomeGiorno(f.giusto).toLowerCase(), 'Annulla', () => { stato.voci = prima; scrivi(); disegnaOggi(); }, 10000);
+  }
+  function disegnaDaSistemare() {
+    const box = $('daSistemare');
+    box.textContent = '';
+    const lista = frasiDaSistemare();
+    box.hidden = !lista.length;
+    for (const f of lista.slice(0, 3)) {
+      const c = el('div', 'carta');
+      c.appendChild(el('h2', 'titolo-sez', 'Da sistemare'));
+      const testo = f.voci[0].testo;
+      c.appendChild(el('p', 'frase-vecchia', '«' + (testo.length > 120 ? testo.slice(0, 118) + '…' : testo) + '»'));
+      if (f.spostare) {
+        const p = el('p', 'confronto');
+        p.append('È salvata in ', el('b', '', nomeGiorno(f.voci[0].d).toLowerCase() + ' (' + dataCorta(f.voci[0].d) + ')'), ', ma la frase parla di ',
+          el('b', '', nomeGiorno(f.giusto).toLowerCase() + ' (' + dataCorta(f.giusto) + ')'), '.');
+        c.appendChild(p);
+      }
+      if (f.cambia) {
+        const p = el('p', 'confronto');
+        p.append('Letta con l’interprete vecchio: ', el('b', '', n0(f.prima.k) + ' kcal'), ' in ' + f.voci.length + ' voci. Riletta adesso: ',
+          el('b', '', n0(f.dopo.k) + ' kcal'), ' in ' + f.buone.length + ' voci, proteine ' + n0(f.dopo.p) + ' g.');
+        c.appendChild(p);
+        const det = el('details', 'come-adesso');
+        det.appendChild(el('summary', '', 'Come la leggo adesso'));
+        const ul = el('ul', 'voci');
+        for (const x of f.buone) ul.appendChild(rigaVoce(Object.assign({}, x, { nome: NOME_PASTO_1[x.pasto || f.r.pasto || f.voci[0].pasto] + ' · ' + x.nome }), () => {}, 'anteprima'));
+        det.appendChild(ul);
+        c.appendChild(det);
+        if (f.mano) c.appendChild(el('p', 'nota', 'Le correzioni che hai fatto a mano su questa frase si perdono: rifalle dopo, se servono.'));
+      }
+      const r = el('div', 'riga-tasti');
+      r.appendChild(tasto('tasto-primario', f.cambia ? (f.spostare ? 'Rileggila e spostala' : 'Rileggila') : 'Spostala in ' + nomeGiorno(f.giusto).toLowerCase(), () => sistemaFrase(f)));
+      r.appendChild(tasto('tasto-secondario', 'Lascia così', () => { f.voci.forEach(x => { x.rivista = true; }); scrivi(); disegnaOggi(); }));
+      c.appendChild(r);
+      box.appendChild(c);
+    }
   }
 
   function rigaVoce(v, alTocco, nuova) {
@@ -178,19 +264,41 @@
     const dett = el('span', 'voce-dett');
     if (v.sconosciuto) dett.textContent = 'Toccalo per dirmi cos\'è: lo imparo.';
     else {
-      dett.textContent = descriviQuanto(v) + ' · P ' + g1(v.p) + ' · C ' + g1(v.c) + ' · G ' + g1(v.gr);
+      dett.textContent = descriviQuanto(v) + ' · prot ' + g1(v.p) + ' · carb ' + g1(v.c) + ' · grassi ' + g1(v.gr);
+      const da = v.pezzo !== undefined ? v.pezzo : (nuova === 'anteprima' ? v.testo : '');
+      if (da) li.appendChild(el('span', 'voce-da', '«' + estratto(da, v) + '»'));
       if (v.incerto) { const f = el('span', 'forse', ' · hai detto «' + v.sentito + '»?'); dett.appendChild(f); }
     }
     li.appendChild(dett);
     li.addEventListener('click', alTocco);
     return li;
   }
+  // il pezzo di frase da cui viene una voce, corto: le parole attorno al nome del cibo («…delle olive per primo…»)
+  function estratto(pezzo, v) {
+    const s = String(pezzo || '').trim();
+    if (s.length <= 48) return s;
+    const piatta = x => x.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const parole = s.split(/\s+/), basse = parole.map(piatta);
+    const cerca = piatta(v.paroleNome || v.nome || '').split(/\s+/).filter(w => w.length >= 3);
+    let i = basse.findIndex(w => cerca.some(c => w.startsWith(c.slice(0, Math.max(3, c.length - 2)))));
+    if (i < 0) i = 0;
+    let da = i, a = i;
+    // prima: fino a 4 parole (la quantità sta lì: «2 scoop di…»), dopo: fino a 3
+    while (da > 0 && i - da < 4 && parole.slice(da - 1, a + 1).join(' ').length <= 44) da--;
+    while (a < parole.length - 1 && a - i < 3 && parole.slice(da, a + 2).join(' ').length <= 48) a++;
+    return (da > 0 ? '…' : '') + parole.slice(da, a + 1).join(' ') + (a < parole.length - 1 ? '…' : '');
+  }
+  // «2 scoop da 25 g = 50 g», «mezza porzione = 140 g», «1 pezzo = 120 g»: si vede da dove vengono i grammi
   function descriviQuanto(v) {
     const g = g1(v.g) + ' g';
-    if (!v.unita || v.come === 'peso' || v.come === 'grammi' || v.come === 'ricetta') return g;
-    const n = v.n === null || v.n === undefined ? 1 : v.n;
-    const nomeU = n === 1 ? v.unita : (PLURALI_UNITA[v.unita] || v.unita);
-    return (n === 0.5 ? 'mezzo ' : g1(n) + ' ') + nomeU + ' · ' + g;
+    if (v.come === 'peso' || v.come === 'grammi' || v.come === 'ricetta' || !v.come) return g;
+    const mis = v.misura && v.misura !== 1 ? v.misura : 1;
+    if (v.come === 'porzione') return (mis === 0.5 ? 'mezza porzione' : mis !== 1 ? g1(mis) + ' porzioni' : '1 porzione') + ' = ' + g;
+    const n = (v.n === null || v.n === undefined ? 1 : v.n) * mis;
+    const u = v.come === 'pezzi' ? 'pezzo' : v.unita || v.come;
+    const nomeU = n === 1 || n === 0.5 ? u : (PLURALI_UNITA[u] || u);
+    const una = n > 0 ? v.g / n : 0;
+    return (n === 0.5 ? 'mezzo ' + nomeU : g1(n) + ' ' + nomeU) + (n !== 1 && n !== 0.5 && una ? ' da ' + g1(una) + ' g' : '') + ' = ' + g;
   }
   const PLURALI_UNITA = { cucchiaio: 'cucchiai', cucchiaino: 'cucchiaini', tazza: 'tazze', tazzina: 'tazzine', bicchiere: 'bicchieri',
     fetta: 'fette', fettina: 'fettine', pezzo: 'pezzi', vasetto: 'vasetti', scatoletta: 'scatolette', misurino: 'misurini',
@@ -244,11 +352,12 @@
     if (!testo) { anteprima = null; $('anteprima').hidden = true; $('solite').hidden = !$('solite').children.length; return; }
     $('solite').hidden = true;
     const vero = sostituisciSolita(testo);
+    nuovoGiorno();
     const r = A.analizza(vero);
     // le correzioni fatte a mano nell'anteprima restano se la frase non cambia gli alimenti
     const prima = anteprima;
     const ignote = [...new Set((r.avvisi || []).flatMap(a => a.ignote || []))];
-    anteprima = { voci: r.voci, pasto: r.pasto, giorno: r.giorno, testo, solita: vero !== testo ? vero : null, ignote };
+    anteprima = { voci: r.voci, pasto: r.pasto, giorno: r.giorno, giornoDetto: r.giornoDetto, testo, solita: vero !== testo ? vero : null, ignote };
     if (prima && prima.voci.length === r.voci.length) {
       r.voci.forEach((v, i) => { const p = prima.voci[i]; if (p && p.toccata && p.origine === (v.cibo || v.parole)) anteprima.voci[i] = p; });
     }
@@ -258,7 +367,7 @@
   function pastoFinale(v) { return pastoScelto || v.pasto || anteprima.pasto || pastoDellOra(); }
   function giornoFinale() {
     if (giornoScelto) return giornoScelto;
-    if (anteprima && anteprima.giorno) return piu(oggi(), anteprima.giorno);
+    if (anteprima && (anteprima.giorno || anteprima.giornoDetto)) return piu(oggi(), anteprima.giorno || 0);
     return giornoVisto;
   }
   function disegnaAnteprima() {
@@ -271,11 +380,19 @@
     const g = giornoFinale();
     $('sceltaGiorno').hidden = g === oggi();
     $('sceltaGiorno').textContent = nomeGiorno(g) + ' ▾';
+    const ag = $('anteprimaGiorno');
+    ag.textContent = '';
+    ag.hidden = g === oggi();
+    if (!ag.hidden) {
+      const perche = giornoScelto ? 'l’hai scelto tu' : anteprima.giorno ? 'l’hai detto nella frase' : 'è il giorno che stai guardando';
+      ag.append('📅 La salvo in ', el('b', '', nomeGiorno(g).toLowerCase() + ', ' + dataLunga(g)), ' (' + perche + ').');
+      ag.appendChild(tasto('chip', 'Mettila in oggi', () => { giornoScelto = oggi(); disegnaAnteprima(); }));
+    }
     const t = totali(voci.filter(v => !v.sconosciuto));
     $('anteprimaTotale').textContent = voci.length ? n0(t.k) + ' kcal · P ' + n0(t.p) : '';
     const ul = $('anteprimaVoci');
     ul.textContent = '';
-    voci.forEach((v, i) => ul.appendChild(rigaVoce(v, () => (v.sconosciuto ? sconosciuto(i) : modificaAnteprima(i)))));
+    voci.forEach((v, i) => ul.appendChild(rigaVoce(v, () => (v.sconosciuto ? sconosciuto(i) : modificaAnteprima(i)), 'anteprima')));
     const ignote = voci.filter(v => v.sconosciuto).length;
     const avv = $('anteprimaAvviso');
     avv.hidden = !ignote && voci.length;
@@ -289,7 +406,7 @@
       for (const w of anteprima.ignote) ig.appendChild(tasto('', '«' + w + '» ?', () => parolaIgnota(w)));
     }
     $('salva').disabled = !voci.some(v => !v.sconosciuto);
-    $('salva').textContent = 'Salva' + (voci.some(v => !v.sconosciuto) ? ' · ' + n0(t.k) + ' kcal' : '');
+    $('salva').textContent = 'Salva' + (g !== oggi() ? ' in ' + nomeGiorno(g).toLowerCase() : '') + (voci.some(v => !v.sconosciuto) ? ' · ' + n0(t.k) + ' kcal' : '');
   }
   campoFrase.addEventListener('input', () => { if (!campoFrase.value.trim()) { pastoScelto = null; giornoScelto = null; } rileggi(); });
   campoFrase.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); salva(); } });
@@ -324,16 +441,21 @@
     });
   });
 
+  function vocePronta(v, i, gid, giorno, ora, pasto, testo) {
+    return {
+      id: nuovoId() + i, gid, d: giorno, t: ora + i, pasto, cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c,
+      gr: v.gr, fib: v.fib, stima: !!v.stima, come: v.come, unita: v.unita, n: v.n, misura: v.misura, testo,
+      pezzo: v.testo || '', iv: A.VERSIONE
+    };
+  }
   function salva() {
     if (!anteprima) return;
+    nuovoGiorno();
     const buone = anteprima.voci.filter(v => !v.sconosciuto && v.g > 0);
     if (!buone.length) { if (anteprima.voci.length) mostraToast('Dimmi prima cos\'è la parte che non conosco'); return; }
     const giorno = giornoFinale();
     const gid = nuovoId(), ora = Date.now();
-    const nuove = buone.map((v, i) => ({
-      id: nuovoId() + i, gid, d: giorno, t: ora + i, pasto: pastoFinale(v), cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c,
-      gr: v.gr, fib: v.fib, stima: !!v.stima, come: v.come, unita: v.unita, n: v.n, testo: anteprima.solita || anteprima.testo
-    }));
+    const nuove = buone.map((v, i) => vocePronta(v, i, gid, giorno, ora, pastoFinale(v), anteprima.solita || anteprima.testo));
     const primaDelPasto = totali(vociDel(giorno)).k;
     stato.voci.push(...nuove);
     if (!scrivi()) { stato.voci.splice(stato.voci.length - nuove.length, nuove.length); return; }
@@ -479,7 +601,7 @@
       foglioGrammi(corpo, v, g => {
         const nuovo = ricalcolaVoce(v, g);
         const imparata = Math.abs(g - v.g) >= 1 ? imparaPorzione(v, g) : null;
-        Object.assign(v, nuovo, { come: 'peso', unita: null, n: g });
+        Object.assign(v, nuovo, { come: 'peso', unita: null, n: g, mano: true });
         scrivi(); chiudiFoglio(); disegnaOggi();
         mostraToast(imparata ? 'Imparato: ' + imparata : 'Corretto');
       }, corpoX => {
@@ -517,7 +639,8 @@
             const prima = stato.voci.slice();
             stato.voci = stato.voci.filter(x => !via.has(x.id));
             scrivi(); chiudiFoglio();
-            giornoScelto = v.d;
+            const rr = A.analizza(v.testo);   // se la frase dice il giorno («questa mattina»), conta quello del giorno in cui l'ha scritta
+            giornoScelto = rr.giornoDetto && v.t ? piu(giornoDiOra(v.t), rr.giorno || 0) : v.d;
             campoFrase.value = v.testo;
             disegnaOggi(); rileggi();
             window.scrollTo(0, 0);
@@ -625,10 +748,13 @@
       try { trovati = await new window.BarcodeDetector({ formats: FORMATI }).detect(img); } catch (e) { trovati = null; }
     }
     if (!trovati || !trovati.length) {
-      if (!lettoreRiserva) lettoreRiserva = import('https://cdn.jsdelivr.net/npm/barcode-detector@2.3.1/pure/+esm')   // «pure»: il suo lettore, mai quello del sistema
-       .then(m => m.BarcodeDetector)
+      // il lettore è dentro l'app (lettore/: barcode-detector 2.3.1 «pure» + zxing-wasm 1.3.4, MIT): niente siti esterni,
+      // va anche senza rete. «pure»: usa sempre il suo, mai quello del sistema (che su WebKit c'è ma è rotto)
+      if (!lettoreRiserva) lettoreRiserva = import('./lettore/barcode-detector.js')
+       .then(m => { m.setZXingModuleOverrides({ locateFile: (file, prefisso) => /\.wasm$/.test(file) ? new URL('lettore/' + file, location.href).href : prefisso + file }); return m.BarcodeDetector; })
         .catch(e => { lettoreRiserva = null; throw new Error(navigator.onLine === false ? 'serve la rete la prima volta' : 'il lettore non si scarica, riprova'); });
-      trovati = await new (await lettoreRiserva)({ formats: FORMATI }).detect(img);
+      try { trovati = await new (await lettoreRiserva)({ formats: FORMATI }).detect(img); }
+      catch (e) { lettoreRiserva = null; throw new Error(/lettore|rete/.test(e.message) ? e.message : 'il lettore non si è scaricato del tutto (serve la rete la prima volta): riprova'); }
     }
     if (!trovati.length) throw new Error('non vedo nessun codice a barre: rifai la foto più vicina e dritta');
     return trovati[0].rawValue;
@@ -1304,6 +1430,7 @@
       corpo.appendChild(el('p', '', 'Quelli segnati «stima» sono prodotti italiani che l\'USDA non ha (prosciutto crudo, mozzarella, fette biscottate, panettone…), con i valori tipici delle etichette, e i piatti di casa, calcolati dagli ingredienti di una porzione.'));
       corpo.appendChild(el('p', '', 'I carboidrati sono senza fibra, come sulle etichette europee.'));
       corpo.appendChild(el('p', '', 'Prodotti confezionati: dati © Open Food Facts contributors, licenza ODbL (openfoodfacts.org).'));
+      corpo.appendChild(el('p', '', 'Lettore dei codici a barre: barcode-detector e zxing-wasm di Ze-Zheng Wu (licenza MIT), su ZXing-C++ (Apache 2.0).'));
       corpo.appendChild(el('p', 'nota', 'Carattere «Anton» di Vernon Adams, licenza SIL Open Font License 1.1.'));
       if (CREDITI_SUONI) {
         corpo.appendChild(el('div', 'sottotitolo', 'Suoni'));
@@ -1719,7 +1846,15 @@
     giornoAperto = o;
     disegnaOggi();
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) nuovoGiorno(); });
+  // dopo più di 20 minuti fuori dall'app si riparte da oggi (il 01/12 una frase di stamattina era finita in ieri)
+  let fuoriDa = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { fuoriDa = Date.now(); return; }
+    nuovoGiorno();
+    if (fuoriDa && Date.now() - fuoriDa > 20 * 60000 && giornoVisto !== oggi() && !campoFrase.value.trim()) { giornoVisto = oggi(); disegnaOggi(); }
+  });
+  window.addEventListener('pageshow', () => nuovoGiorno());
+  window.addEventListener('focus', () => nuovoGiorno());
   setInterval(nuovoGiorno, 60000);
 
   // ================================================================ il bodybuilder del giorno e le foto (30/11/2026)
@@ -1972,6 +2107,7 @@
   window.__alim = {
     versione: VERSIONE, stato: () => stato, pref: () => pref, testoClaude, testoEsportazione, importaTesto, applicaProfilo,
     dispendio, tendenza, ritmo, vai, cambiaGiorno, salva, rileggi, anteprima: () => anteprima, statoVoce: () => statoVoce,
-    controllaVersione, versionePronta: () => versionePronta, soliteSpese, oggi
+    controllaVersione, versionePronta: () => versionePronta, soliteSpese, oggi, frasiDaSistemare,
+    ridisegna: () => { scrivi(); disegnaOggi(); }
   };
 })();

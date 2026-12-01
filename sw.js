@@ -3,7 +3,7 @@
    A ogni pubblicazione cambia VERSIONE, il telefono scarica i file nuovi e butta i vecchi. */
 importScripts('edizione.js');
 const PREFISSO = (self.EDIZIONE && self.EDIZIONE.cache) || 'alim-';
-const VERSIONE = '2026.12.01-1546';
+const VERSIONE = '2026.12.01-1619';
 const CACHE = PREFISSO + VERSIONE;
 const FILE = [
   './',
@@ -74,6 +74,7 @@ self.addEventListener('activate', evento => {
 // La libreria della voce (transformers.js) arriva da jsDelivr la prima volta che si usa Whisper: la si tiene, così poi
 // la voce va anche senza rete. Il modello lo tiene la libreria nella sua memoria «transformers-cache».
 const VOCE_CACHE = PREFISSO + 'voce-1';
+const LETTORE_CACHE = PREFISSO + 'lettore-1';   // il lettore dei codici a barre (1 MB): si tiene dal primo uso
 const VOCE_HOST = 'cdn.jsdelivr.net';
 
 // Intestazioni che rendono la pagina «isolata»: Whisper può usare più thread insieme (2,5-3 volte più veloce).
@@ -96,6 +97,11 @@ self.addEventListener('fetch', evento => {
     return;
   }
   if (indirizzo.origin !== self.location.origin) return;
+  if (indirizzo.pathname.includes('/lettore/')) {
+    evento.respondWith(caches.open(LETTORE_CACHE).then(cache => cache.match(richiesta, { ignoreSearch: true }).then(trovata => trovata ? isolata(trovata) :
+      fetch(richiesta).then(risposta => { if (risposta.ok) cache.put(richiesta, risposta.clone()); return isolata(risposta); }))));
+    return;
+  }
   evento.respondWith(
     caches.match(richiesta, { ignoreSearch: true, cacheName: CACHE })
       .then(trovata => trovata || (indirizzo.pathname.includes('/campioni/') ? caches.match(richiesta, { ignoreSearch: true, cacheName: CAMPIONI_CACHE }) : null))
