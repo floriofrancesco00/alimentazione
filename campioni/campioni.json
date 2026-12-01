@@ -1,0 +1,254 @@
+[
+ {
+  "id": "arnold",
+  "nome": "Arnold Schwarzenegger",
+  "titoli": "7 volte Mr. Olympia (1970-1975, 1980)",
+  "foto": "arnold.webp",
+  "mini": "arnold-mini.webp",
+  "frasi": [
+   {
+    "en": "Strength does not come from winning. Your struggles develop your strengths. When you go through hardships and decide not to surrender, that is strength.",
+    "it": "La forza non viene dal vincere. Sono le tue lotte a sviluppare la tua forza. Quando attraversi le difficoltà e decidi di non arrenderti, quella è forza.",
+    "fonte": "Intervista al Boston Globe, 9 maggio 1982"
+   },
+   {
+    "en": "Going through the pain barrier, that's what makes the muscles grow. [...] That's what divides a champion from a non-champion - having the guts to go through the pain barrier.",
+    "it": "Superare la barriera del dolore: è questo che fa crescere i muscoli. È questo che divide un campione da chi non lo è: avere il fegato di superare la barriera del dolore.",
+    "fonte": "The Guardian, maggio 2009"
+   },
+   {
+    "en": "The greatest feeling you can get in a gym, or the most satisfying feeling you can get in a gym is the pump.",
+    "it": "La sensazione più bella che puoi provare in palestra, la più appagante, è il pump.",
+    "fonte": "Pumping Iron (1977)"
+   },
+   {
+    "en": "Just remember, you can't climb the ladder of success with your hands in your pockets.",
+    "it": "Ricordatevi solo questo: non si sale la scala del successo con le mani in tasca.",
+    "fonte": "Discorso alla University of Southern California, maggio 2009"
+   },
+   {
+    "en": "You pick a goal, and then you just go after it, accomplish it, and get satisfaction out of that.",
+    "it": "Scegli un obiettivo, poi lo insegui, lo raggiungi e te ne godi la soddisfazione.",
+    "fonte": "Cowboys & Indians, settembre 2004"
+   },
+   {
+    "en": "With my way of thinking, you always shoot for the top.",
+    "it": "Col mio modo di pensare, si punta sempre alla vetta.",
+    "fonte": "60 Minutes, 31 ottobre 2004"
+   }
+  ],
+  "autore": "Madison Square Garden Center",
+  "licenza": "Public domain",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Arnold_Schwarzenegger_1974.jpg",
+  "file": "File:Arnold Schwarzenegger 1974.jpg"
+ },
+ {
+  "id": "coleman",
+  "nome": "Ronnie Coleman",
+  "titoli": "8 volte Mr. Olympia di fila (1998-2005)",
+  "foto": "coleman.webp",
+  "mini": "coleman-mini.webp",
+  "frasi": [
+   {
+    "en": "Hard work and training. There's no secret formula. I lift heavy, work hard and aim to be the best.",
+    "it": "Lavoro duro e allenamento. Non c'è nessuna formula segreta. Sollevo pesante, lavoro duro e punto a essere il migliore.",
+    "fonte": "Herald Sun, 13 ottobre 2006"
+   },
+   {
+    "en": "Everybody wants to be a bodybuilder, but nobody wants to lift no heavy-ass weights.",
+    "it": "Tutti vogliono essere bodybuilder, ma nessuno vuole alzare quei maledetti pesi pesanti.",
+    "fonte": "Uno dei motti che si gridava in allenamento (voce «Ronnie Coleman» di Wikipedia)"
+   },
+   {
+    "en": "Yeah buddy! Light weight, baby!",
+    "it": "Yeah buddy! È leggero, baby!",
+    "fonte": "I suoi motti in allenamento (voce «Ronnie Coleman» di Wikipedia)"
+   },
+   {
+    "en": "You can't do this if you're not dedicated and determined, and have a strong faith. Because it's extremely hard.",
+    "it": "Non puoi farlo se non sei dedito e determinato, e se non hai una fede forte. Perché è estremamente difficile.",
+    "fonte": "The Dallas Morning News, 14 novembre 1999"
+   },
+   {
+    "en": "It's almost better than winning the lottery, because you worked for it.",
+    "it": "È quasi meglio che vincere alla lotteria, perché te lo sei guadagnato.",
+    "fonte": "The Dallas Morning News, 3 ottobre 1999, sul primo Mr. Olympia"
+   }
+  ],
+  "autore": "www.localfitness.com.au",
+  "licenza": "CC BY-SA 3.0",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_8_x_Mr_Olympia_-_2009_-_5.png",
+  "file": "File:Ronnie Coleman 8 x Mr Olympia - 2009 - 5.png"
+ },
+ {
+  "id": "haney",
+  "nome": "Lee Haney",
+  "titoli": "8 volte Mr. Olympia di fila (1984-1991)",
+  "foto": "haney.webp",
+  "mini": "haney-mini.webp",
+  "frasi": [
+   {
+    "en": "Train to stimulate, not annihilate.",
+    "it": "Allenati per stimolare, non per annientare.",
+    "fonte": "Il suo motto più famoso (voce «Lee Haney» di Wikipedia)"
+   }
+  ],
+  "autore": "Ciuffo",
+  "licenza": "CC BY-SA 4.0",
+  "pagina": "https://commons.wikimedia.org/wiki/File:7-4-1988_Lee_Haney_Mr._Olympia_dal_1984_al_1991.JPG",
+  "file": "File:7-4-1988 Lee Haney Mr. Olympia dal 1984 al 1991.JPG"
+ },
+ {
+  "id": "yates",
+  "nome": "Dorian Yates",
+  "titoli": "6 volte Mr. Olympia di fila (1992-1997)",
+  "foto": "yates.webp",
+  "mini": "yates-mini.webp",
+  "frasi": [
+   {
+    "en": "If you feel you can attempt a second set, then you couldn't have been pulling out all the stops during the first set.",
+    "it": "Se senti di poter fare una seconda serie, allora nella prima non hai dato davvero tutto.",
+    "fonte": "Citato in «HIT Training», The Barbell, 16 novembre 2023"
+   }
+  ],
+  "autore": "Beaverino",
+  "licenza": "CC BY-SA 4.0",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Dorian_yates.png",
+  "file": "File:Dorian yates.png"
+ },
+ {
+  "id": "greene",
+  "nome": "Kai Greene",
+  "titoli": "3 volte Arnold Classic (2009, 2010, 2016), 3 volte secondo al Mr. Olympia",
+  "foto": "greene.webp",
+  "mini": "greene-mini.webp",
+  "frasi": [
+   {
+    "en": "Proper Preparation Prevents Poor Performance.",
+    "it": "Una preparazione giusta evita una prestazione scarsa.",
+    "fonte": "Il suo motto, da cui il programma «5P» (2016)"
+   },
+   {
+    "en": "The mind-muscle connection is the number one factor in training.",
+    "it": "La connessione mente-muscolo è il fattore numero uno dell'allenamento.",
+    "fonte": "FLEX, «Kai's 10 Big Back Principles»"
+   }
+  ],
+  "autore": "LocalFitness Pty Ltd ( LocalFitness )",
+  "licenza": "CC BY-SA 3.0",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Kai_Greene_IFBB_2009_Australia_5.jpg",
+  "file": "File:Kai Greene IFBB 2009 Australia 5.jpg"
+ },
+ {
+  "id": "ferrigno",
+  "nome": "Lou Ferrigno",
+  "titoli": "Mr. Universo IFBB 1973 e 1974, l'Incredibile Hulk in tv",
+  "foto": "ferrigno.webp",
+  "mini": "ferrigno-mini.webp",
+  "frasi": [
+   {
+    "en": "I was obsessed with power. [...] I wanted to be strong enough so that I could be able to defend myself.",
+    "it": "Ero ossessionato dalla forza. Volevo essere abbastanza forte da potermi difendere.",
+    "fonte": "People, 20 maggio 2021"
+   }
+  ],
+  "autore": "CBS Television",
+  "licenza": "Public domain",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Lou_Ferrigno_Incredible_Hulk.jpg",
+  "file": "File:Lou Ferrigno Incredible Hulk.jpg"
+ },
+ {
+  "id": "columbu",
+  "nome": "Franco Columbu",
+  "titoli": "2 volte Mr. Olympia (1976, 1981), sardo di Ollolai",
+  "foto": "columbu.webp",
+  "mini": "columbu-mini.webp",
+  "frasi": [
+   {
+    "en": "I was always skinny. Until I was 11, I got beat up a lot. Then one day, I started beating people up. Nobody could touch me.",
+    "it": "Sono sempre stato magro. Fino a 11 anni le prendevo spesso. Poi un giorno ho cominciato a darle io. Nessuno poteva toccarmi.",
+    "fonte": "Nel 1982, riportato dal New York Times (2 settembre 2019)"
+   }
+  ],
+  "autore": "Unknown author Unknown author",
+  "licenza": "Public domain",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Franco_Columbu_Sardegna_anni_70.jpg",
+  "file": "File:Franco Columbu Sardegna anni 70.jpg"
+ },
+ {
+  "id": "platz",
+  "nome": "Tom Platz",
+  "titoli": "Mr. Universo, «The Quadfather» per le sue gambe",
+  "foto": "platz.webp",
+  "mini": "platz-mini.webp",
+  "frasi": [
+   {
+    "en": "The squat is not something you just do a few of these and do something else. This is a religion. This is the altar.",
+    "it": "Lo squat non è una cosa di cui fai qualche ripetizione e poi passi ad altro. È una religione. Questo è l'altare.",
+    "fonte": "Tom Platz Legendary LEGDAY, con David Hoffmann (6 giugno 2018)"
+   }
+  ],
+  "autore": "Ciuffo",
+  "licenza": "CC BY-SA 4.0",
+  "pagina": "https://commons.wikimedia.org/wiki/File:13_Maggio_1995_Paolo_Tassetto_con_Tom_Platz,_Mr._Universo.JPG",
+  "file": "File:13 Maggio 1995 Paolo Tassetto con Tom Platz, Mr. Universo.JPG"
+ },
+ {
+  "id": "pearl",
+  "nome": "Bill Pearl",
+  "titoli": "4 volte Mr. Universo, Mr. America 1953",
+  "foto": "pearl.webp",
+  "mini": "pearl-mini.webp",
+  "frasi": [
+   {
+    "en": "Take it from me, there's nothing magic about eating meat that's going to make you a champion bodybuilder.",
+    "it": "Fidati di me: non c'è niente di magico nella carne che ti renda un campione di bodybuilding.",
+    "fonte": "Getting Stronger (2005), p. 374"
+   }
+  ],
+  "autore": "Irvin Johnson Health Studio",
+  "licenza": "Public domain",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Bill_Pearl_1953_Mr_America.jpg",
+  "file": "File:Bill Pearl 1953 Mr America.jpg"
+ },
+ {
+  "id": "lalanne",
+  "nome": "Jack LaLanne",
+  "titoli": "Il padre del fitness moderno (1914-2011)",
+  "foto": "lalanne.webp",
+  "mini": "lalanne-mini.webp",
+  "frasi": [
+   {
+    "en": "There is no fountain for youth. What you put in your body is what you get out of it.",
+    "it": "Non esiste la fonte della giovinezza. Quello che metti nel corpo è quello che ne tiri fuori.",
+    "fonte": "Live Young Forever (2009), p. 10"
+   },
+   {
+    "en": "Anything in life is possible and YOU make it happen!",
+    "it": "Nella vita tutto è possibile, e sei TU a farlo succedere!",
+    "fonte": "Live Young Forever (2009), p. 15"
+   },
+   {
+    "en": "I hate to work out. [...] To leave a hot bed and a hot woman to go into a cold gym at five in the morning—that takes discipline. But I like the results. Results, results, results.",
+    "it": "Odio allenarmi. Lasciare un letto caldo e una donna calda per una palestra fredda alle cinque del mattino: ci vuole disciplina. Ma mi piacciono i risultati. Risultati, risultati, risultati.",
+    "fonte": "The Spokesman-Review, 5 ottobre 2004"
+   }
+  ],
+  "autore": "Photographer: Cliff Riddle, Hollywood",
+  "licenza": "Public domain",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Jack_LaLanne_1961.JPG",
+  "file": "File:Jack LaLanne 1961.JPG"
+ },
+ {
+  "id": "cutler",
+  "nome": "Jay Cutler",
+  "titoli": "4 volte Mr. Olympia (2006, 2007, 2009, 2010)",
+  "foto": "cutler.webp",
+  "mini": "cutler-mini.webp",
+  "frasi": [],
+  "autore": "Jay_Cutler_bodybuilder_2008.jpg : robbden derivative work: Nesnad ( talk )",
+  "licenza": "CC BY 3.0",
+  "pagina": "https://commons.wikimedia.org/wiki/File:Jay_Cutler_bodybuilder_2008-crop.jpg",
+  "file": "File:Jay Cutler bodybuilder 2008-crop.jpg"
+ }
+]

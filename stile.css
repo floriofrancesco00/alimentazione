@@ -69,6 +69,48 @@ input, textarea { font: inherit; color: inherit; }
 }
 .testata, .vista, .schede { position: relative; z-index: 1; }
 
+/* la foto del bodybuilder in alto: scorre con la pagina (fissa, sull'iPhone, scatta) e sfuma nel fondo */
+.foto {
+  position: absolute; left: 0; right: 0; top: 0; height: calc(410px + env(safe-area-inset-top)); z-index: 0;
+  background: var(--fondo) center 22% / cover no-repeat; opacity: 0; transition: opacity 0.7s ease;
+}
+.foto.pronta { opacity: 1; }
+.foto::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(8, 5, 4, 0.66) 0%, rgba(8, 5, 4, 0.34) 32%, rgba(8, 5, 4, 0.42) 62%, var(--fondo) 100%);
+}
+[data-stile="brace"] .foto::before {
+  content: ''; position: absolute; inset: 0; z-index: 1; mix-blend-mode: screen;
+  background: radial-gradient(110% 70% at 90% 0%, rgba(255, 96, 30, 0.42), transparent 62%), radial-gradient(80% 60% at 0% 10%, rgba(224, 25, 58, 0.30), transparent 60%);
+}
+.foto-nome {
+  position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 132px; z-index: 2;
+  font-size: 11px; font-weight: 600; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.62); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+}
+body.con-foto .bagliore { display: none; }
+/* sopra la foto le scritte della testata sono chiare, in tutti e due gli stili */
+body.con-foto .titolo-su { color: #ffd9c2; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.6); }
+body.con-foto [data-stile="classico"] .titolo-giu, [data-stile="classico"] body.con-foto .titolo-giu { color: #fff; text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); }
+body.con-foto .data-giorno { color: rgba(255, 255, 255, 0.86); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7); }
+body.con-foto .tasto-icona { background: rgba(0, 0, 0, 0.32); color: #fff; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+body.con-foto .giorno-nome, body.con-foto .tasto-giorno { color: #fff; background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+body.con-foto .tasto-giorno:disabled { opacity: 0.35; }
+
+/* il bodybuilder del giorno, sotto la data */
+.campione {
+  display: block; text-align: left; border: 0; background: none; padding: 6px 0 2px; margin-top: 2px; max-width: 34ch; color: inherit;
+}
+.campione-nome { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--kcal-scritta); }
+body.con-foto .campione-nome { color: #ffb48a; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8); }
+.campione-frase { display: block; font-size: 15px; font-style: italic; line-height: 1.35; margin-top: 2px; color: var(--testo); }
+body.con-foto .campione-frase { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.85); }
+.foglio .citazione { font-size: 19px; font-style: italic; line-height: 1.4; margin: 4px 0 8px; }
+.foglio .originale { font-size: 14px; color: var(--testo-2); font-style: italic; }
+.foglio .foto-anteprima { width: 100%; aspect-ratio: 9 / 10; border-radius: 16px; background: var(--carta-2) center 22% / cover no-repeat; margin: 6px 0 12px; }
+.miniature { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 12px; }
+.miniature button { border: 0; padding: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 9 / 10; background: var(--carta-2) center 22% / cover no-repeat; position: relative; }
+.miniature button span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 11px; font-weight: 700; color: #fff; padding: 14px 6px 5px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); text-align: left; }
+
 /* ------------------------------------------------------------------ testata */
 .testata {
   display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;

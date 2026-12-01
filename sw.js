@@ -3,7 +3,7 @@
    A ogni pubblicazione cambia VERSIONE, il telefono scarica i file nuovi e butta i vecchi. */
 importScripts('edizione.js');
 const PREFISSO = (self.EDIZIONE && self.EDIZIONE.cache) || 'alim-';
-const VERSIONE = '2026.11.30-2011';
+const VERSIONE = '2026.12.01-1221';
 const CACHE = PREFISSO + VERSIONE;
 const FILE = [
   './',
@@ -16,11 +16,17 @@ const FILE = [
   './voce-lavoro.js',
   './app.js',
   './manifest.webmanifest',
+  './campioni/campioni.json',
   './font/anton.woff2',
   './icone/icona-180.png',
   './icone/icona-192.png',
   './icone/icona-512.png'
 ];
+// Le foto dei campioni (fai_campioni.py) stanno in una memoria a parte che non cambia a ogni versione: si scaricano una
+// volta sola. Se cambiano le foto, cambia CAMPIONI_CACHE.
+const CAMPIONI_CACHE = PREFISSO + 'campioni-1';
+const FOTO = ['arnold', 'coleman', 'haney', 'yates', 'greene', 'ferrigno', 'columbu', 'platz', 'pearl', 'lalanne', 'cutler']
+  .flatMap(n => ['./campioni/' + n + '.webp', './campioni/' + n + '-mini.webp']);
 // solo le memorie di questa app: sullo stesso dominio c'è anche Che Conti Devastanti («conti-…»)
 const mia = k => k.startsWith(PREFISSO) && /^\d/.test(k.slice(PREFISSO.length));
 
@@ -36,6 +42,11 @@ self.addEventListener('install', evento => {
         return [u, new Response(corpo, { status: r.status, statusText: r.statusText, headers: r.headers })];
       })))
       .then(coppie => caches.open(CACHE).then(cache => Promise.all(coppie.map(([u, r]) => cache.put(u, r)))))
+      .then(() => caches.open(CAMPIONI_CACHE))
+      .then(cache => Promise.all(FOTO.map(async u => {
+        try { if (!(await cache.match(u))) await cache.add(new Request(u, { cache: 'no-cache' })); }
+        catch (e) { /* senza rete: la si tiene la prossima volta che si vede */ }
+      })))
       .then(() => self.skipWaiting())
   );
 });
@@ -79,9 +90,18 @@ self.addEventListener('fetch', evento => {
   }
   if (indirizzo.origin !== self.location.origin) return;
   evento.respondWith(
-    caches.match(richiesta, { ignoreSearch: true, cacheName: CACHE }).then(trovata => {
+    caches.match(richiesta, { ignoreSearch: true, cacheName: CACHE })
+      .then(trovata => trovata || (indirizzo.pathname.includes('/campioni/') ? caches.match(richiesta, { ignoreSearch: true, cacheName: CAMPIONI_CACHE }) : null))
+      .then(trovata => {
       if (trovata) return isolata(trovata);
-      return fetch(richiesta).then(isolata)
+      return fetch(richiesta).then(risposta => {
+        // una foto non ancora in memoria: la si tiene per la prossima volta senza rete
+        if (risposta.ok && indirizzo.pathname.includes('/campioni/') && /\.webp$/.test(indirizzo.pathname)) {
+          const copia = risposta.clone();
+          caches.open(CAMPIONI_CACHE).then(c => c.put(richiesta, copia));
+        }
+        return isolata(risposta);
+      })
         .catch(() => richiesta.mode === 'navigate' ? caches.match('./', { ignoreSearch: true, cacheName: CACHE }).then(isolata) : Response.error());
     })
   );

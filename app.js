@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.11.30-2011';
-  const NOVITA = 'prima versione';
+  const VERSIONE = '2026.12.01-1221';
+  const NOVITA = 'il bodybuilder del giorno con le foto dei campioni (Menù → Foto e campioni)';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -1000,6 +1000,7 @@
       const voce = (ic, testo, nota, fn) => { const b = tasto('azione', '', fn); b.append(el('span', 'ic', ic)); const tx = el('span', 'tx', testo); if (nota) tx.appendChild(el('small', '', nota)); b.appendChild(tx); g.appendChild(b); return b; };
       voce('🤖', 'Copia per Claude', 'Peso, calorie e ultimi 14 giorni', apriCopiaClaude);
       voce('🎨', 'Stile', document.documentElement.dataset.stile === 'classico' ? 'Classico' : 'Brace', apriStile);
+      voce('💪', 'Foto e campioni', { giorno: 'Il campione del giorno', caso: 'A caso', nessuna: 'Nessuna foto' }[modoFoto()], apriFoto);
       voce('🎙️', 'Microfono', descriviVoce(), apriImpostazioniVoce);
       voce('📤', 'Esporta tutto', 'Una copia completa da tenere', () => apriFoglio('Esporta tutto', c2 => {
         c2.appendChild(el('p', 'nota', 'Tutti i dati, da incollare in «Importa» su un telefono nuovo. Tienila in una nota.'));
@@ -1038,6 +1039,13 @@
       corpo.appendChild(el('p', '', 'Quelli segnati «stima» sono prodotti italiani che l\'USDA non ha (prosciutto crudo, mozzarella, fette biscottate, panettone…), con i valori tipici delle etichette, e i piatti di casa, calcolati dagli ingredienti di una porzione.'));
       corpo.appendChild(el('p', '', 'I carboidrati sono senza fibra, come sulle etichette europee.'));
       corpo.appendChild(el('p', 'nota', 'Carattere «Anton» di Vernon Adams, licenza SIL Open Font License 1.1.'));
+      if (CAMPIONI) {
+        corpo.appendChild(el('div', 'sottotitolo', 'Foto e frasi dei campioni'));
+        corpo.appendChild(el('p', 'nota', 'Foto da Wikimedia Commons, con la loro licenza; frasi da Wikiquote, con la fonte, tradotte in italiano.'));
+        const ul = el('ul', 'lista-semplice');
+        for (const c of CAMPIONI) ul.appendChild(el('li', '', c.nome + ': foto di ' + c.autore + ' · ' + c.licenza));
+        corpo.appendChild(ul);
+      }
     });
   }
   function ricominciaDaZero() {
@@ -1436,6 +1444,119 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden) nuovoGiorno(); });
   setInterval(nuovoGiorno, 60000);
+
+  // ================================================================ il bodybuilder del giorno e le foto (30/11/2026)
+  // Sua richiesta: «delle belle immagini di bodybuilder importanti… al posto del santo il bodybuilder del giorno, magari
+  // una citazione motivazionale presa tassativamente da bodybuilder». campioni/campioni.json lo fa fai_campioni.py: foto
+  // da Wikimedia Commons con licenza libera (autore e licenza nei crediti), frasi da Wikiquote con la loro fonte,
+  // tradotte in italiano (l'originale si legge toccandola). Ogni giorno un altro campione, e a giro le sue frasi.
+  let CAMPIONI = null, fotoOra = null;
+  const numeroGiorno = s => Math.round(daIso(s).getTime() / 86400000);
+  function ordineCampioni() {   // un ordine fisso ma mescolato, così due giorni di fila non sono simili
+    const h = s => { let x = 2166136261; for (const ch of s) { x ^= ch.charCodeAt(0); x = Math.imul(x, 16777619); } return x >>> 0; };
+    // solo chi ha almeno una frase con la fonte (Jay Cutler è solo una foto)
+    return CAMPIONI.filter(c => c.frasi && c.frasi.length).sort((a, b) => h(a.id) - h(b.id));
+  }
+  function campioneDi(s) {
+    if (!CAMPIONI || !CAMPIONI.length) return null;
+    const ordine = ordineCampioni(), n = numeroGiorno(s);
+    if (!ordine.length) return null;
+    const c = ordine[((n % ordine.length) + ordine.length) % ordine.length];
+    const giro = Math.floor(n / ordine.length);
+    return { c, f: c.frasi[((giro % c.frasi.length) + c.frasi.length) % c.frasi.length] };
+  }
+  const modoFoto = () => pref.foto || 'giorno';
+  function scegliFoto(nuovaApertura) {
+    if (!CAMPIONI || modoFoto() === 'nessuna') return null;
+    if (modoFoto() === 'caso') {
+      if (fotoOra && !nuovaApertura) return fotoOra;
+      const altri = CAMPIONI.filter(c => !fotoOra || c.id !== fotoOra.id);
+      return altri[Math.floor(Math.random() * altri.length)];
+    }
+    const g = campioneDi(oggi());
+    return g ? g.c : null;
+  }
+  function mettiFoto(c) {
+    const f = $('foto');
+    document.body.classList.toggle('con-foto', !!c);
+    if (!c) { f.classList.remove('pronta'); f.style.backgroundImage = ''; fotoOra = null; return; }
+    if (fotoOra && fotoOra.id === c.id && f.classList.contains('pronta')) return;
+    fotoOra = c;
+    const img = new Image();
+    img.onload = () => { if (fotoOra !== c) return; f.style.backgroundImage = 'url("campioni/' + c.foto + '")'; f.classList.add('pronta'); };
+    img.onerror = () => { if (fotoOra === c) { document.body.classList.remove('con-foto'); f.classList.remove('pronta'); } };
+    img.src = 'campioni/' + c.foto;
+    $('fotoNome').textContent = c.nome;
+  }
+  function disegnaCampione() {
+    const g = campioneDi(oggi());
+    const b = $('campione');
+    b.hidden = !g;
+    if (!g) return;
+    $('campioneNome').textContent = 'Bodybuilder del giorno · ' + g.c.nome;
+    $('campioneFrase').textContent = '«' + g.f.it + '»';
+  }
+  function schedaCampione(corpo, c, frasi) {
+    const foto = el('div', 'foto-anteprima');
+    foto.style.backgroundImage = 'url("campioni/' + c.foto + '")';
+    corpo.appendChild(foto);
+    corpo.appendChild(el('p', 'nota', c.titoli));
+    for (const f of frasi) {
+      corpo.appendChild(el('p', 'citazione', '«' + f.it + '»'));
+      corpo.appendChild(el('p', 'originale', '“' + f.en + '”'));
+      corpo.appendChild(el('p', 'nota', 'Fonte: ' + f.fonte));
+    }
+    corpo.appendChild(el('p', 'nota', 'Foto: ' + c.autore + ' · ' + c.licenza + ' (Wikimedia Commons)'));
+  }
+  function apriCampione() {
+    const g = campioneDi(oggi());
+    if (!g) return;
+    apriFoglio(g.c.nome, corpo => {
+      schedaCampione(corpo, g.c, [g.f]);
+      const r = el('div', 'riga-tasti');
+      r.appendChild(tasto('tasto-secondario', 'Tutti i campioni', apriFoto));
+      corpo.appendChild(r);
+    });
+  }
+  $('campione').addEventListener('click', apriCampione);
+  function apriFoto() {
+    apriFoglio('Foto e campioni', corpo => {
+      const g = el('div', 'elenco-azioni');
+      for (const [k, nome, nota] of [['giorno', '💪 Il campione del giorno', 'La foto di chi ha la frase di oggi'],
+        ['caso', '🎲 A caso', 'Una foto diversa ogni volta che apri l\'app'], ['nessuna', '⬛ Nessuna foto', 'Solo la brace']]) {
+        const b = tasto('azione', '', () => { pref.foto = k; scriviPref(); mettiFoto(scegliFoto(true)); chiudiFoglio(); });
+        const tx = el('span', 'tx', nome); tx.appendChild(el('small', '', nota));
+        b.appendChild(tx);
+        b.setAttribute('aria-pressed', String(modoFoto() === k));
+        g.appendChild(b);
+      }
+      corpo.appendChild(g);
+      if (!CAMPIONI) return;
+      corpo.appendChild(el('div', 'sottotitolo', 'I campioni (' + CAMPIONI.length + ')'));
+      const m = el('div', 'miniature');
+      for (const c of CAMPIONI) {
+        const b = tasto('', '', () => apriFoglio(c.nome, c2 => schedaCampione(c2, c, c.frasi)));
+        b.style.backgroundImage = 'url("campioni/' + c.mini + '")';
+        b.appendChild(el('span', '', c.nome));
+        m.appendChild(b);
+      }
+      corpo.appendChild(m);
+    });
+  }
+  let uscitaFoto = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { uscitaFoto = Date.now(); return; }
+    // «a caso»: una foto nuova tornando sull'app dopo almeno 3 minuti, come gli sfondi di Conti
+    if (modoFoto() === 'caso' && Date.now() - uscitaFoto > 180000) mettiFoto(scegliFoto(true));
+    else if (modoFoto() === 'giorno') mettiFoto(scegliFoto());
+    disegnaCampione();
+  });
+  fetch('campioni/campioni.json').then(r => r.ok ? r.json() : null).then(d => {
+    if (!Array.isArray(d) || !d.length) return;
+    CAMPIONI = d;
+    disegnaCampione();
+    mettiFoto(scegliFoto(true));
+  }).catch(() => {});
 
   // ================================================================ via
   disegnaOggi();
