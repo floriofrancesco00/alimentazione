@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-1319';
-  const NOVITA = 'i suoni (Menù → Suoni) e le frasi lunghe dettate lette meglio';
+  const VERSIONE = '2026.12.01-1321';
+  const NOVITA = 'tocca un alimento → «Rileggi la frase» per correggere quello già salvato';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -499,6 +499,37 @@
         });
         b2.append(el('span', 'ic', '🗑️'), el('span', 'tx', 'Elimina'));
         g.appendChild(b2);
+        // 01/12/2026: la sua prima giornata era stata letta male (whey contata 4 volte). Rileggere la frase intera con
+        // l'interprete di adesso: via tutte le voci salvate con lei, la frase torna nel riquadro, lui controlla e salva.
+        const stessa = v.gid ? stato.voci.filter(x => x.gid === v.gid) : [v];
+        if (v.testo) {
+          const b3 = tasto('azione', '', () => {
+            const via = new Set(stessa.map(x => x.id));
+            const prima = stato.voci.slice();
+            stato.voci = stato.voci.filter(x => !via.has(x.id));
+            scrivi(); chiudiFoglio();
+            giornoScelto = v.d;
+            campoFrase.value = v.testo;
+            disegnaOggi(); rileggi();
+            window.scrollTo(0, 0);
+            mostraToast('Frase riletta: controlla e salva', 'Annulla', () => { stato.voci = prima; scrivi(); campoFrase.value = ''; giornoScelto = null; rileggi(); disegnaOggi(); }, 10000);
+          });
+          b3.append(el('span', 'ic', '🔁'), el('span', 'tx', 'Rileggi la frase'));
+          b3.lastChild.appendChild(el('small', '', 'Toglie ' + (stessa.length === 1 ? 'questa voce' : 'le ' + stessa.length + ' voci di questa frase') + ' e la rilegge da capo'));
+          g.appendChild(b3);
+        }
+        if (stessa.length > 1) {
+          const b4 = tasto('azione', '', () => {
+            const via = new Set(stessa.map(x => x.id));
+            const prima = stato.voci.slice();
+            stato.voci = stato.voci.filter(x => !via.has(x.id));
+            suonaGesto('elimina');
+            scrivi(); chiudiFoglio(); disegnaOggi();
+            mostraToast('Eliminate ' + stessa.length + ' voci', 'Annulla', () => { stato.voci = prima; scrivi(); disegnaOggi(); }, 8000);
+          });
+          b4.append(el('span', 'ic', '🧹'), el('span', 'tx', 'Elimina tutta la frase (' + stessa.length + ' voci)'));
+          g.appendChild(b4);
+        }
         corpoX.appendChild(g);
       });
     });

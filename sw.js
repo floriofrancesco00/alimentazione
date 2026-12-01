@@ -3,7 +3,7 @@
    A ogni pubblicazione cambia VERSIONE, il telefono scarica i file nuovi e butta i vecchi. */
 importScripts('edizione.js');
 const PREFISSO = (self.EDIZIONE && self.EDIZIONE.cache) || 'alim-';
-const VERSIONE = '2026.12.01-1319';
+const VERSIONE = '2026.12.01-1321';
 const CACHE = PREFISSO + VERSIONE;
 const FILE = [
   './',
