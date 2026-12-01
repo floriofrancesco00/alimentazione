@@ -52,7 +52,13 @@
     // riempitivi della dettatura
     'allora dunque quindi praticamente cioe ecco niente comunque invece perche adesso ora appena anzi ok okay va bene ' +
     'si no credo forse magari sicuramente diciamo insomma beh boh vabbe ehm uhm eh mah totale ultimo ultima tutto tutta ' +
-    'qui li la quello quella questi queste questo questa dei dell volta volte stato ancora gia sempre').split(' '));
+    'qui li la quello quella questi queste questo questa dei dell volta volte stato ancora gia sempre ' +
+    // 01/12/2026, dalla sua prima giornata vera: «per primo mangio», «sto per mangiare», «diversa verdura tra cui»,
+    // «che dovrebbero essere», marchi e gusti («Myprotein», «impact», «gusto tropical»)
+    'primo prima secondo seconda mangio mangero mangeremo berro bevo beviamo sto stavo invece diversa diverso diverse ' +
+    'diversi vari varie vario varia tra cui dovrebbe dovrebbero essere sara saranno quindi meta tardi durante dopo ' +
+    'myprotein impact impasto tropical bovino bovina suino tipo circa almeno ogni inoltre infine dunque ci sono stamani'
+  ).split(' '));
   const CASA = new Set(['mamma', 'madre', 'nonna', 'casa', 'casalingo', 'casalinga', 'papa', 'padre', 'zia']);
 
   // ------------------------------------------------------------------ numeri
@@ -141,6 +147,8 @@
     [/\b(pre|prima del(l|la)?) ?(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\b(post|dopo (la |l |il )?)(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\bdopo ?cena\b/, 'spuntino'],
+    [/\bdurante (la |l |il )?(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
+    [/\b(meta pomeriggio|nel pomeriggio|di pomeriggio|pomeriggio)\b/, 'spuntino'],
     [/\bcolazion[ei]\b/, 'colazione'], [/\bbrunch\b/, 'pranzo'], [/\bpranz[oi]\b/, 'pranzo'],
     [/\b(cen[ae]|cenato)\b/, 'cena'], [/\b(spuntin[oi]|merend[ae]|snack|aperitivo)\b/, 'spuntino']
   ];
@@ -316,7 +324,8 @@
         }
       }
     }
-    return { voci, pasto: pastoUnico, giorno, avvisi, testo };
+    const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
+    return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, avvisi, testo };
   }
 
   // «una frittata di 3 uova», «pasta al ragù con 120 g di pasta»: un ingrediente del piatto detto con la sua quantità
@@ -397,7 +406,7 @@
       const parolaA = (a.nomeParole || '').split(' ');
       if (parolaA.length !== 1) continue;
       const u = UNITA_PLURALI[parolaA[0]] || parolaA[0];
-      if ((b.c.u && u in b.c.u) || (a.c.id === b.c.id)) {
+      if (b.c.u && u in b.c.u && a.c.id !== b.c.id) {
         a.diventaUnita = u;
       }
     }
@@ -414,6 +423,7 @@
       const w = parole[i];
       const unitaCibo = scelti.find(x => x.diventaUnita && x.da === i);
       const num = numero(w.p);
+      if (['un', 'una', 'uno'].includes(w.p) && parole[i + 1] && /^mezz[oa]$/.test(parole[i + 1].p)) continue;
       if (num !== null && !(w.p === 'un' || w.p === 'una' || w.p === 'uno') || ['un', 'una', 'uno'].includes(w.p)) {
         const g = { da: i, num: num, unita: null, misura: 1 };
         // «un po' di»
@@ -428,7 +438,7 @@
         }
         g.a = i + 1;
         gruppi.push(g);
-      } else if (unitaCibo || (unitaDi(w.p) && !SIGLE.has(w.p))) {
+      } else if (unitaCibo || (unitaDi(w.p) && !SIGLE.has(w.p) && parole[i + 1] && /^(di|d|del|della|dello|dei|degli|delle|dell)$/.test(parole[i + 1].p))) {
         gruppi.push({ da: i, a: i + 1, num: null, unita: unitaCibo ? unitaCibo.diventaUnita : unitaDi(w.p), misura: 1 });
       }
     }
@@ -462,6 +472,10 @@
       else if (primaDi) x = primaDi;
       else x = dopo;
       if (x) x.gruppo = g;
+      else if (g.unita && g.unita in PESO) {
+        const y = veri.find(z => z.da >= g.a) || primaDi || veri[veri.length - 1];
+        if (y && !(y.gruppo && y.gruppo.unita in PESO)) y.gruppo = g;
+      }
     }
     for (const m of misure) { const x = vicino(m.i); if (x) x.misura = (x.misura || 1) * 1, x.misuraParola = m.p; }
     for (const s of stati) { const x = vicino(s.i); if (x) x.stato = s.cotto; }
@@ -493,7 +507,20 @@
       if (x.incerto) voce.sentito = x.nomeParole;
       fuori.push(voce);
     }
-    return scalaPiatti(fuori);
+    // lo stesso alimento più volte nello stesso pezzo («proteine in polvere impact whey protein», «aminoacidi eaa»): una
+    // voce sola, quella con la quantità a peso, se no quella con una quantità, se no la prima
+    const peso = v => (v.come === 'peso' ? 2 : v.come === 'porzione' ? 0 : 1);
+    const unici = [];
+    for (const v of fuori) {
+      const j = unici.findIndex(u => u.cibo === v.cibo);
+      if (j < 0) unici.push(v);
+      else if (peso(v) > peso(unici[j])) unici[j] = v;
+    }
+    // «diversa verdura tra cui pomodorini, insalata e carote»: la verdura generica era solo il titolo
+    const generico = { verdure: 'verdura', frutta: 'frutta' };
+    const senzaTitolo = unici.filter(v => !(generico[v.cibo] && v.come === 'porzione' &&
+      unici.some(u => u !== v && PER_ID[u.cibo] && PER_ID[u.cibo].cat === generico[v.cibo])));
+    return scalaPiatti(senzaTitolo);
   }
 
   // I grammi di un alimento da numero, unità e misura; poi calorie e macro.

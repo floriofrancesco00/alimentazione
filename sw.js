@@ -3,7 +3,7 @@
    A ogni pubblicazione cambia VERSIONE, il telefono scarica i file nuovi e butta i vecchi. */
 importScripts('edizione.js');
 const PREFISSO = (self.EDIZIONE && self.EDIZIONE.cache) || 'alim-';
-const VERSIONE = '2026.12.01-1221';
+const VERSIONE = '2026.12.01-1319';
 const CACHE = PREFISSO + VERSIONE;
 const FILE = [
   './',
@@ -14,9 +14,14 @@ const FILE = [
   './analizza.js',
   './voce.js',
   './voce-lavoro.js',
+  './suoni.js',
   './app.js',
   './manifest.webmanifest',
   './campioni/campioni.json',
+  './suoni/suoni.json',
+  // i suoni (01/12/2026): piccoli, 8-35 KB l'uno, così suonano anche senza rete
+  ...['sigla-arena', 'sigla-ferro', 'sigla-corno', 'sigla-fanfara', 'salva-morso', 'salva-sfrigolio', 'peso', 'campione',
+    'obiettivo', 'elimina'].map(n => './suoni/' + n + '.mp3'),
   './font/anton.woff2',
   './icone/icona-180.png',
   './icone/icona-192.png',

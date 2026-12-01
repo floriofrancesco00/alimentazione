@@ -6,12 +6,13 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-1221';
-  const NOVITA = 'il bodybuilder del giorno con le foto dei campioni (Menù → Foto e campioni)';
+  const VERSIONE = '2026.12.01-1319';
+  const NOVITA = 'i suoni (Menù → Suoni) e le frasi lunghe dettate lette meglio';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
   const V = self.Voce;
+  const S = self.Suoni;   // dal 01/12/2026: il motore di Che Conti Devastanti, suoni a tema (fai_suoni.py)
   const KCAL_KG = 7700;          // energia di un chilo di peso corporeo: la stima classica, usata nel ricalcolo
   const PASTI = ['colazione', 'pranzo', 'spuntino', 'cena'];
   const NOMI_PASTI = { colazione: 'Colazione', pranzo: 'Pranzo', spuntino: 'Spuntini', cena: 'Cena' };
@@ -324,8 +325,11 @@
       id: nuovoId() + i, gid, d: giorno, t: ora + i, pasto: pastoFinale(v), cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c,
       gr: v.gr, fib: v.fib, stima: !!v.stima, come: v.come, unita: v.unita, n: v.n, testo: anteprima.solita || anteprima.testo
     }));
+    const primaDelPasto = totali(vociDel(giorno)).k;
     stato.voci.push(...nuove);
     if (!scrivi()) { stato.voci.splice(stato.voci.length - nuove.length, nuove.length); return; }
+    const ob = stato.obiettivo.kcal;
+    suonaGesto(ob && primaDelPasto < ob - 50 && primaDelPasto + totali(nuove).k >= ob - 50 ? 'obiettivo' : suonoSalva());
     ultimaRegistrazione = { ids: nuove.map(v => v.id), quando: ora };
     const tot = totali(nuove);
     campoFrase.value = '';
@@ -489,6 +493,7 @@
         const b2 = tasto('azione', '', () => {
           const idx = stato.voci.indexOf(v);
           stato.voci.splice(idx, 1);
+          suonaGesto('elimina');
           scrivi(); chiudiFoglio(); disegnaOggi();
           mostraToast('Eliminato', 'Annulla', () => { stato.voci.splice(idx, 0, v); scrivi(); disegnaOggi(); }, 6000);
         });
@@ -655,6 +660,7 @@
     if (!(kg >= 30 && kg <= 250)) { mostraToast('Scrivi il peso in kg, per esempio 78,9'); return false; }
     stato.pesi[giorno || oggi()] = Math.round(kg * 10) / 10;
     scrivi();
+    suonaGesto('peso');
     mostraToast('Peso segnato: ' + g1(kg) + ' kg');
     return true;
   }
@@ -1000,6 +1006,7 @@
       const voce = (ic, testo, nota, fn) => { const b = tasto('azione', '', fn); b.append(el('span', 'ic', ic)); const tx = el('span', 'tx', testo); if (nota) tx.appendChild(el('small', '', nota)); b.appendChild(tx); g.appendChild(b); return b; };
       voce('🤖', 'Copia per Claude', 'Peso, calorie e ultimi 14 giorni', apriCopiaClaude);
       voce('🎨', 'Stile', document.documentElement.dataset.stile === 'classico' ? 'Classico' : 'Brace', apriStile);
+      voce('🔊', 'Suoni', !S ? 'Non disponibili' : (pref.siglaAccesa === false ? 'Sigla spenta' : 'Sigla: ' + (S.SIGLE.find(s => s.id === suonoSigla()) || {}).nome), apriSuoni);
       voce('💪', 'Foto e campioni', { giorno: 'Il campione del giorno', caso: 'A caso', nessuna: 'Nessuna foto' }[modoFoto()], apriFoto);
       voce('🎙️', 'Microfono', descriviVoce(), apriImpostazioniVoce);
       voce('📤', 'Esporta tutto', 'Una copia completa da tenere', () => apriFoglio('Esporta tutto', c2 => {
@@ -1039,6 +1046,14 @@
       corpo.appendChild(el('p', '', 'Quelli segnati «stima» sono prodotti italiani che l\'USDA non ha (prosciutto crudo, mozzarella, fette biscottate, panettone…), con i valori tipici delle etichette, e i piatti di casa, calcolati dagli ingredienti di una porzione.'));
       corpo.appendChild(el('p', '', 'I carboidrati sono senza fibra, come sulle etichette europee.'));
       corpo.appendChild(el('p', 'nota', 'Carattere «Anton» di Vernon Adams, licenza SIL Open Font License 1.1.'));
+      if (CREDITI_SUONI) {
+        corpo.appendChild(el('div', 'sottotitolo', 'Suoni'));
+        corpo.appendChild(el('p', 'nota', 'Registrazioni vere con licenza CC0 (Freesound), tagliate e pareggiate di volume.'));
+        const ul = el('ul', 'lista-semplice');
+        const visti = new Set();
+        for (const s of CREDITI_SUONI) for (const f of s.fonti) if (!visti.has(f.fonte)) { visti.add(f.fonte); ul.appendChild(el('li', '', '«' + f.titolo + '» di ' + f.autore)); }
+        corpo.appendChild(ul);
+      }
       if (CAMPIONI) {
         corpo.appendChild(el('div', 'sottotitolo', 'Foto e frasi dei campioni'));
         corpo.appendChild(el('p', 'nota', 'Foto da Wikimedia Commons, con la loro licenza; frasi da Wikiquote, con la fonte, tradotte in italiano.'));
@@ -1161,7 +1176,7 @@
       timerVoce = setInterval(scriviT, 200);
     } else if (testo !== undefined) mostraStatoVoce(testo);
   }
-  function fineVoce() { fase('fermo'); ascoltoInCorso = null; onda.length = 0; mostraStatoVoce(''); }
+  function fineVoce() { if (S) S.libera(); fase('fermo'); ascoltoInCorso = null; onda.length = 0; mostraStatoVoce(''); }
   // parole che usa di più: aiutano Whisper a scriverle giuste
   function paroleFrequenti() {
     const conta = new Map();
@@ -1288,6 +1303,7 @@
     if (statoVoce === 'ascolto') { if (ascoltoInCorso) ascoltoInCorso.ferma(); return; }
     if (statoVoce !== 'fermo') return;
     if (!V) { guidaMicrofono('Questo telefono non lascia usare il microfono all\'app.'); return; }
+    if (S) S.ferma();   // il microfono tutto alla voce: i suoni tacciono
     if (usaApple()) { microfonoApple(); return; }
     if (!V.disponibile) { guidaMicrofono('Questo telefono non lascia usare il microfono all\'app.'); return; }
     const chiave = modelloVoce();
@@ -1339,13 +1355,15 @@
   const CHIAVE_AGG = CHIAVE + '.aggiornamento';
   let versionePronta = false, timerPronta = null, controlloInCorso = null, ultimoTocco = 0;
   ['pointerdown', 'keydown', 'input'].forEach(n => document.addEventListener(n, () => { ultimoTocco = Date.now(); }, true));
-  const puoRicaricare = () => !campoFrase.value.trim() && statoVoce === 'fermo' && !foglioAperto() && ($('toast').hidden || $('toastAzione').hidden);
+  const puoRicaricare = () => !campoFrase.value.trim() && statoVoce === 'fermo' && !foglioAperto() && !(S && S.staSuonando()) && ($('toast').hidden || $('toastAzione').hidden);
   function ricarica() {
     let g = {};
     try { g = JSON.parse(sessionStorage.getItem(CHIAVE_AGG) || '{}'); } catch (e) { g = {}; }
     if (g.da === VERSIONE && g.volte >= 2 && Date.now() - g.quando < 300000) return false;
     try { sessionStorage.setItem(CHIAVE_AGG, JSON.stringify({ da: VERSIONE, volte: g.da === VERSIONE ? (g.volte || 0) + 1 : 1, quando: Date.now() })); } catch (e) {}
-    location.reload();
+    // prima si chiude l'audio per bene: su iOS quello della pagina di prima resterebbe a metà (come in Conti, 24/11/2026)
+    if (S && S.aperto()) Promise.race([S.riposa(), new Promise(ok => setTimeout(ok, 700))]).then(() => location.reload());
+    else location.reload();
     return true;
   }
   function ricaricaSePuoi(senzaAttesa) {
@@ -1518,7 +1536,7 @@
       corpo.appendChild(r);
     });
   }
-  $('campione').addEventListener('click', apriCampione);
+  $('campione').addEventListener('click', () => { if (S && pref.suonoCampione !== false && statoVoce !== 'ascolto') S.suona('campione'); apriCampione(); });
   function apriFoto() {
     apriFoglio('Foto e campioni', corpo => {
       const g = el('div', 'elenco-azioni');
@@ -1557,6 +1575,89 @@
     disegnaCampione();
     mettiFoto(scegliFoto(true));
   }).catch(() => {});
+
+  // ================================================================ suoni (01/12/2026)
+  // Sua richiesta: «aggiungi anche i suoni come in Che Conti Devastanti, ma a tema dell'applicazione». Stesso motore
+  // (suoni.js, quello collaudato sul suo iPhone il 25/11: non si tocca senza la sua diagnosi), suoni nuovi da
+  // registrazioni CC0. La sigla all'apertura: subito se l'iPhone lo lascia fare, se no al primo tocco entro 12 s (mai sul
+  // microfono); tornando dopo almeno 3 minuti, di nuovo. Salvare un pasto: il morso (o lo sfrigolio); se con quel pasto
+  // arriva all'obiettivo del giorno, la fanfara. Il peso: il bilanciere sul rack. Il campione: la folla. Elimina: la carta.
+  let CREDITI_SUONI = null;
+  const sceltaS = (lista, v, base) => (S && lista.some(a => a.id === v) ? v : base);
+  const suonoSigla = () => sceltaS(S ? S.SIGLE : [], pref.suonoSigla, 'sigla-arena');
+  const suonoSalva = () => sceltaS(S ? S.SALVA : [], pref.suonoSalva, 'salva-morso');
+  function suonaGesto(nome) { if (S && pref.suoniGesti !== false && statoVoce !== 'ascolto') S.suona(nome); }
+  let togliSigla = null, nascostaDa = 0;
+  function sigla() {
+    if (!S) return;
+    if (togliSigla) { togliSigla(); togliSigla = null; }
+    if (pref.siglaAccesa === false) return;
+    const nome = suonoSigla();
+    S.provaSubito(nome).then(subito => {
+      if (pref.siglaSubito !== subito) { pref.siglaSubito = subito; scriviPref(); }
+      if (subito) return;
+      togliSigla = S.alPrimoTocco(e => {
+        togliSigla = null;
+        const t = e && e.target && e.target.closest ? e.target : null;
+        if (statoVoce === 'ascolto' || (t && t.closest('#microfono'))) return;
+        if (t && t.closest('#campione, #salva, #pesoSalva, #pesoVeloceSalva')) return;   // quei tasti hanno il loro suono
+        S.suona(nome);
+      }, 12000);
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (!S) return;
+    if (document.hidden) { nascostaDa = Date.now(); return; }
+    if (nascostaDa && Date.now() - nascostaDa > 180000) sigla();
+  });
+  function apriSuoni() {
+    if (!S) return;
+    apriFoglio('Suoni', corpo => {
+      const levette = el('div', 'elenco-azioni');
+      for (const [chiave, testo] of [['siglaAccesa', 'Sigla all\'apertura'], ['suoniGesti', 'Salva, peso ed elimina'], ['suonoCampione', 'La folla sul campione']]) {
+        const acceso = pref[chiave] !== false;
+        const b = tasto('azione', '', () => { pref[chiave] = !acceso; scriviPref(); S.nota(testo + ': ' + (!acceso ? 'acceso' : 'spento')); apriSuoni(); });
+        b.append(el('span', 'ic', acceso ? '🔊' : '🔇'), el('span', 'tx', testo));
+        b.lastChild.appendChild(el('small', '', acceso ? 'Acceso: tocca per spegnere' : 'Spento: tocca per accendere'));
+        levette.appendChild(b);
+      }
+      corpo.appendChild(levette);
+      const gruppo = (titolo, lista, attuale, salvaScelta) => {
+        corpo.appendChild(el('div', 'sottotitolo', titolo));
+        const g = el('div', 'elenco-azioni');
+        for (const a of lista) {
+          const b = tasto('azione', '', () => { salvaScelta(a.id); scriviPref(); S.suona(a.id); apriSuoni(); });
+          b.append(el('span', 'ic', '▶'), el('span', 'tx', a.nome));
+          b.setAttribute('aria-pressed', String(a.id === attuale));
+          b.dataset.suono = a.id;
+          g.appendChild(b);
+        }
+        corpo.appendChild(g);
+      };
+      gruppo('Sigla', S.SIGLE, suonoSigla(), id => { pref.suonoSigla = id; });
+      corpo.appendChild(el('p', 'nota', pref.siglaSubito === true ? 'Su questo iPhone parte appena apri l\'app.' : pref.siglaSubito === false ? 'Su questo iPhone parte al primo tocco.' : 'Parte all\'apertura o al primo tocco.'));
+      gruppo('Quando salvi un pasto', S.SALVA, suonoSalva(), id => { pref.suonoSalva = id; });
+      corpo.appendChild(el('div', 'sottotitolo', 'Gli altri'));
+      const altri = el('div', 'scelte');
+      for (const [id, nome] of [['peso', '🏋️ Peso'], ['campione', '📣 Campione'], ['obiettivo', '🎉 Obiettivo'], ['elimina', '🗑️ Elimina']]) {
+        const b = tasto('', '▶ ' + nome, () => S.suona(id));
+        b.dataset.suono = id;
+        altri.appendChild(b);
+      }
+      corpo.appendChild(altri);
+      const sal = S.salute();
+      corpo.appendChild(el('p', 'nota', 'Col silenzioso non suonano.' + (sal.chiesti ? ' Persi ' + sal.persi + ' su ' + sal.chiesti + '.' : '')));
+      const r = el('div', 'riga-tasti');
+      r.appendChild(tasto('tasto-secondario', 'Copia diagnosi', () => copia('Versione ' + VERSIONE + '\n' + S.diario(), 'Diagnosi copiata: incollala a Claude')));
+      corpo.appendChild(r);
+    });
+  }
+  if (S) {
+    S.nota('aperta ' + VERSIONE + ' · sigla ' + (pref.siglaAccesa === false ? 'spenta' : suonoSigla()));
+    S.prepara([suonoSigla(), suonoSalva(), 'peso', 'campione', 'obiettivo', 'elimina']);
+    sigla();
+    fetch('suoni/suoni.json').then(r => r.ok ? r.json() : null).then(d => { if (Array.isArray(d)) CREDITI_SUONI = d; }).catch(() => {});
+  }
 
   // ================================================================ via
   disegnaOggi();

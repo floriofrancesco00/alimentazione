@@ -1,0 +1,144 @@
+[
+ {
+  "id": "sigla-arena",
+  "nome": "Arena",
+  "secondi": 2.85,
+  "fonti": [
+   {
+    "titolo": "BarbellDrop.wav",
+    "autore": "Silvia0008",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/610741/"
+   },
+   {
+    "titolo": "RoaringCrowd.wav",
+    "autore": "benfree",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/130568/"
+   }
+  ]
+ },
+ {
+  "id": "sigla-ferro",
+  "nome": "Ferro",
+  "secondi": 1.7,
+  "fonti": [
+   {
+    "titolo": "OBJGym-Int_GymPlatesDrop_Zus_OwSfx_Hard",
+    "autore": "ZusIsKing",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/766862/"
+   },
+   {
+    "titolo": "BarbellDrop.wav",
+    "autore": "Silvia0008",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/610741/"
+   }
+  ]
+ },
+ {
+  "id": "sigla-corno",
+  "nome": "Corno di guerra",
+  "secondi": 2.52,
+  "fonti": [
+   {
+    "titolo": "War Horn Blast",
+    "autore": "jocmusic",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/482686/"
+   }
+  ]
+ },
+ {
+  "id": "sigla-fanfara",
+  "nome": "Fanfara",
+  "secondi": 3.0,
+  "fonti": [
+   {
+    "titolo": "Success Fanfare Trumpets.mp3",
+    "autore": "FunWithSound",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/456966/"
+   }
+  ]
+ },
+ {
+  "id": "salva-morso",
+  "nome": "Morso",
+  "secondi": 0.9,
+  "fonti": [
+   {
+    "titolo": "Crispy bite",
+    "autore": "JoMungus",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/718593/"
+   }
+  ]
+ },
+ {
+  "id": "salva-sfrigolio",
+  "nome": "Sfrigolio",
+  "secondi": 1.29,
+  "fonti": [
+   {
+    "titolo": "Sizzling steak",
+    "autore": "danielk0104",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/723879/"
+   }
+  ]
+ },
+ {
+  "id": "peso",
+  "nome": null,
+  "secondi": 0.9,
+  "fonti": [
+   {
+    "titolo": "OBJGym-Int_WeightRerack_Zus_OwSfx_Hard",
+    "autore": "ZusIsKing",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/766863/"
+   }
+  ]
+ },
+ {
+  "id": "campione",
+  "nome": null,
+  "secondi": 2.0,
+  "fonti": [
+   {
+    "titolo": "AF Crowd Cheer  Natural Ending.wav",
+    "autore": "mglennsound",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/678541/"
+   }
+  ]
+ },
+ {
+  "id": "obiettivo",
+  "nome": null,
+  "secondi": 1.43,
+  "fonti": [
+   {
+    "titolo": "Tada Fanfare A",
+    "autore": "plasterbrain",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/397355/"
+   }
+  ]
+ },
+ {
+  "id": "elimina",
+  "nome": null,
+  "secondi": 0.61,
+  "fonti": [
+   {
+    "titolo": "crumple.wav",
+    "autore": "j1987",
+    "licenza": "CC0 1.0",
+    "fonte": "https://freesound.org/s/106127/"
+   }
+  ]
+ }
+]
