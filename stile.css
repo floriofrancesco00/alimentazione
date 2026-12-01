@@ -440,3 +440,15 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
 /* cerca nei pasti */
 .cerca-somma { font-size: 14px; margin: 10px 0 4px; }
 @media (prefers-reduced-motion: reduce) { .festa { animation: none; } }
+
+/* 01/12/2026 notte: ricette dette, fibra, settimana */
+.ricette { margin: 8px 0 4px; display: grid; gap: 8px; }
+.ricetta { padding: 9px 11px; border-radius: 12px; background: color-mix(in srgb, var(--kcal) 14%, transparent); border: 1px solid color-mix(in srgb, var(--kcal) 40%, transparent); }
+.ricetta p { margin: 0 0 7px; font-size: 14px; line-height: 1.4; }
+.ricetta .scelte { display: flex; flex-wrap: wrap; gap: 6px; }
+.ricetta .chip[aria-pressed="true"] { background: var(--kcal); color: #fff; }
+.fibra { margin: 10px 0 0; font-size: 14px; color: var(--testo-2); }
+.fibra b { color: var(--testo); }
+.fibra .fatto { color: var(--ok); }
+.settimana-righe { margin: 6px 0 8px; padding-left: 18px; font-size: 14px; line-height: 1.5; }
+.settimana-righe li { margin: 3px 0; }

@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-1944';
-  const NOVITA = 'Obiettivi per calorie, proteine, carboidrati e grassi: quando li prendi il riquadro diventa verde, suona e te lo dice; giornata completa col trofeo; giorni di fila. Calendario del mese (tocca «Oggi», o nella scheda Peso). Un numero da solo vuol dire quanti: se lo leggo come grammi te lo chiedo prima di salvare. Cerca nei pasti. Memoria compattata (la frase intera una volta sola).';
+  const VERSIONE = '2026.12.01-2031';
+  const NOVITA = 'Capisce le ricette dette: «mezza torta salata fatta con una scamorza, 3 uova, 230 g di pasta sfoglia…» conta metà di ogni ingrediente (anche «3 fette su 8», «un quarto», «ne ho mangiate 2»), e la parte si cambia con un tocco. Pasta sfoglia, scamorza e bietole come alimenti veri; gelato ai vari gusti. Le frasi già salvate si sistemano da «Da sistemare». Fibra nel riepilogo. Riassunto della settimana da condividere.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -317,6 +317,15 @@
       $('tile' + id).classList.toggle('preso', !!pr[k]);
     };
     macro('p', t.p, ob.p); macro('c', t.c, ob.c); macro('gr', t.gr, ob.gr);
+    // la fibra: indicazione delle linee guida americane, 14 g ogni 1.000 kcal (01/12/2026, chiesta da lui)
+    const obFib = ob.k ? cinque(ob.k * 14 / 1000) : 30;
+    $('fibra').hidden = !voci.length;
+    $('fibra').textContent = '';
+    if (voci.length) {
+      $('fibra').append('🌾 Fibra ', el('b', '', n0(t.fib) + ' g'), ' / ' + n0(obFib) + ' g');
+      if (t.fib >= obFib - 0.5) $('fibra').appendChild(el('b', 'fatto', ' ✓'));
+      $('fibra').classList.toggle('preso', t.fib >= obFib - 0.5);
+    }
     const fila = giornoVisto === oggi() && ob.k ? diFila() : 0;
     $('diFila').hidden = fila < 2;
     $('diFila').textContent = fila >= 2 ? '🔥 ' + fila + ' giorni di fila con le calorie prese' : '';
@@ -325,6 +334,79 @@
     $('pesoVeloce').hidden = !(giornoVisto === oggi() && stato.pesi[oggi()] === undefined);
     disegnaSolite();
     disegnaDaSistemare();
+    disegnaCartaSettimana();
+  }
+
+  // ================================================================ la settimana (01/12/2026)
+  // Da lunedì a domenica: medie dei giorni segnati, obiettivi presi, peso, cosa ha mangiato di più. Il lunedì (o alla
+  // prima apertura della settimana) quella appena finita compare in Oggi finché non la chiude; sempre dal Menù.
+  const lunediDi = g => { const d = daIso(g); return piu(g, -((d.getDay() + 6) % 7)); };
+  function riassuntoSettimana(lun) {
+    const giorni = [];
+    for (let i = 0; i < 7; i++) giorni.push(piu(lun, i));
+    const per = totaliPerGiorno();
+    const segnati = giorni.filter(d => d <= oggi() && per.get(d) && per.get(d).k > 0);
+    const pieni = segnati.filter(d => d !== oggi() && per.get(d).k >= 1200);
+    const media = k => pieni.length ? pieni.reduce((a, d) => a + per.get(d)[k], 0) / pieni.length : 0;
+    const presiN = { k: 0, p: 0, c: 0, gr: 0, tutti: 0 };
+    for (const d of segnati) { const pr = presi(per.get(d), obiettiviDel(d)); for (const k of ['k', 'p', 'c', 'gr', 'tutti']) if (pr[k]) presiN[k]++; }
+    const pesi = giorni.filter(d => stato.pesi[d] !== undefined).map(d => [d, stato.pesi[d]]);
+    const voci = stato.voci.filter(v => v.d >= lun && v.d <= giorni[6]);
+    const conta = new Map();
+    for (const v of voci) { const x = conta.get(v.nome) || { n: 0, k: 0 }; x.n++; x.k += v.k || 0; conta.set(v.nome, x); }
+    const piu_ = [...conta.entries()].sort((a, b) => b[1].k - a[1].k).slice(0, 5);
+    const migliore = segnati.slice().sort((a, b) => per.get(b).p - per.get(a).p)[0];
+    const ob = obiettiviDel(giorni[6] <= oggi() ? giorni[6] : oggi());
+    return { lun, dom: giorni[6], segnati, pieni, media: { k: media('k'), p: media('p'), c: media('c'), gr: media('gr'), fib: media('fib') },
+      presi: presiN, pesi, piu: piu_, migliore, ob, per, fila: diFila(per) };
+  }
+  function testoSettimana(s) {
+    const r = [];
+    r.push('📊 Settimana ' + dataCorta(s.lun) + ' – ' + dataCorta(s.dom) + ' · Che Alimentazione Devastante');
+    if (!s.segnati.length) { r.push('Niente segnato.'); return r.join('\n'); }
+    r.push('Giorni segnati: ' + s.segnati.length + ' su 7' + (s.pieni.length !== s.segnati.length ? ' (nelle medie ' + s.pieni.length + ': quelli finiti e da almeno 1.200 kcal)' : ''));
+    if (s.pieni.length) r.push('Media al giorno: ' + n0(s.media.k) + ' kcal' + (s.ob.k ? ' (obiettivo ' + n0(s.ob.k) + ')' : '') + ' · proteine ' + n0(s.media.p) + ' g · carboidrati ' + n0(s.media.c) + ' g · grassi ' + n0(s.media.gr) + ' g · fibra ' + n0(s.media.fib) + ' g');
+    if (s.ob.k) r.push('Obiettivi presi: calorie ' + s.presi.k + ' giorni · proteine ' + s.presi.p + ' · carboidrati ' + s.presi.c + ' · grassi ' + s.presi.gr + ' · giornate complete ' + s.presi.tutti);
+    if (s.pesi.length >= 2) { const df = s.pesi[s.pesi.length - 1][1] - s.pesi[0][1]; r.push('Peso: da ' + g1(s.pesi[0][1]) + ' a ' + g1(s.pesi[s.pesi.length - 1][1]) + ' kg (' + (df >= 0 ? '+' : '−') + g1(Math.abs(df)) + ')'); }
+    else if (s.pesi.length === 1) r.push('Peso: ' + g1(s.pesi[0][1]) + ' kg (una pesata)');
+    if (s.piu.length) r.push('Le calorie venivano soprattutto da: ' + s.piu.map(([n, x]) => n.toLowerCase() + ' (' + n0(x.k) + ' kcal)').join(', '));
+    if (s.migliore) r.push('Giorno con più proteine: ' + nomeGiorno(s.migliore).toLowerCase() + ' (' + n0(s.per.get(s.migliore).p) + ' g)');
+    return r.join('\n');
+  }
+  function contenutoSettimana(corpo, s) {
+    const righe = testoSettimana(s).split('\n');
+    const ul = el('ul', 'settimana-righe');
+    for (const x of righe.slice(1)) ul.appendChild(el('li', '', x));
+    corpo.appendChild(ul);
+    const r = el('div', 'riga-tasti');
+    if (navigator.share) r.appendChild(tasto('tasto-primario', 'Condividi…', () => navigator.share({ text: testoSettimana(s) }).catch(() => {})));
+    r.appendChild(tasto(navigator.share ? 'tasto-secondario' : 'tasto-primario', 'Copia', () => copia(testoSettimana(s), 'Copiato')));
+    corpo.appendChild(r);
+  }
+  function apriSettimana(lun) {
+    lun = lun || lunediDi(oggi());
+    apriFoglio('La settimana', corpo => {
+      const nav = el('div', 'cal-testa');
+      const prima = tasto('tasto-giorno', '‹', () => { chiudiFoglio(); apriSettimana(piu(lun, -7)); });
+      const dopo = tasto('tasto-giorno', '›', () => { chiudiFoglio(); apriSettimana(piu(lun, 7)); });
+      dopo.disabled = piu(lun, 7) > oggi();
+      nav.append(prima, el('b', 'cal-titolo', dataCorta(lun) + ' – ' + dataCorta(piu(lun, 6)) + (lun === lunediDi(oggi()) ? ' (in corso)' : '')), dopo);
+      corpo.appendChild(nav);
+      contenutoSettimana(corpo, riassuntoSettimana(lun));
+    });
+  }
+  function disegnaCartaSettimana() {
+    const box = $('settimanaCarta');
+    box.textContent = '';
+    const lun = piu(lunediDi(oggi()), -7);
+    const s = giornoVisto === oggi() && pref.settimanaVista !== lun ? riassuntoSettimana(lun) : null;
+    box.hidden = !(s && s.segnati.length);
+    if (box.hidden) return;
+    const testa = el('div', 'titolo-riga');
+    testa.appendChild(el('h2', 'titolo-sez', 'La settimana scorsa'));
+    testa.appendChild(tasto('chip', 'Chiudi', () => { pref.settimanaVista = lun; scriviPref(); disegnaCartaSettimana(); }));
+    box.appendChild(testa);
+    contenutoSettimana(box, s);
   }
 
   // ================================================================ frasi da sistemare (01/12/2026)
@@ -370,15 +452,18 @@
     for (const [gid, voci] of gruppi) {
       if (doppioni.has(gid)) continue;
       const v0 = voci[0];
-      const chiaveC = v0.testo + '|' + voci.length;
+      const quote = {};
+      for (const x of voci) if (x.ricetta && x.quota) quote[x.ricetta] = x.quota;
+      const chiaveC = v0.testo + '|' + voci.length + '|' + JSON.stringify(quote);
       let r = riletture.get(gid);
-      if (!r || r.chiave !== chiaveC) { r = Object.assign(A.analizza(v0.testo), { chiave: chiaveC }); riletture.set(gid, r); }
+      if (!r || r.chiave !== chiaveC) { r = Object.assign(A.analizza(v0.testo, { quote }), { chiave: chiaveC }); riletture.set(gid, r); }
       const buone = r.voci.filter(x => !x.sconosciuto && x.g > 0);
       if (!buone.length) continue;
       const scritta = v0.t ? giornoDiOra(v0.t) : v0.d;
       const giusto = r.giornoDetto ? piu(scritta, r.giorno || 0) : v0.d;
       const spostare = giusto !== v0.d && giusto <= oggi();
-      const cambia = (!v0.iv || v0.iv < A.VERSIONE) && firma(voci) !== firma(buone);
+      const tv = totali(voci), tb = totali(buone);
+      const cambia = (!v0.iv || v0.iv < A.VERSIONE) && firma(voci) !== firma(buone) && (Math.abs(tv.k - tb.k) >= 40 || Math.abs(tv.p - tb.p) >= 5);
       if (!spostare && !cambia) continue;
       fuori.push({ gid, voci, r, buone, giusto: spostare ? giusto : v0.d, spostare, cambia, prima: totali(voci), dopo: totali(buone), mano: voci.some(x => x.mano) });
     }
@@ -497,6 +582,7 @@
   }
   // «2 scoop da 25 g = 50 g», «mezza porzione = 140 g», «1 pezzo = 120 g»: si vede da dove vengono i grammi
   function descriviQuanto(v) {
+    if (v.quota && v.quota !== 1 && v.intero) return quotaTesto(v.quota) + ' di ' + g1(v.intero.g) + ' g → ' + g1(v.g) + ' g';
     const g = g1(v.g) + ' g';
     if (v.come === 'peso' || v.come === 'grammi' || v.come === 'ricetta' || !v.come) return g;
     const mis = v.misura && v.misura !== 1 ? v.misura : 1;
@@ -541,6 +627,7 @@
   let pastoScelto = null;         // scelto a mano nell'anteprima
   let giornoScelto = null;        // idem
   let ultimaRegistrazione = null; // { ids, quando } per «Annulla»
+  let quoteScelte = {};           // { 'torta salata': 0.5 }: la parte di una ricetta scelta a mano
 
   function adattaAltezza() { campoFrase.style.height = 'auto'; campoFrase.style.height = Math.min(campoFrase.scrollHeight + 2, window.innerHeight * 0.4) + 'px'; }
 
@@ -560,11 +647,11 @@
     $('solite').hidden = true;
     const vero = sostituisciSolita(testo);
     nuovoGiorno();
-    const r = A.analizza(vero);
+    const r = A.analizza(vero, { quote: quoteScelte });
     // le correzioni fatte a mano nell'anteprima restano se la frase non cambia gli alimenti
     const prima = anteprima;
     const ignote = [...new Set((r.avvisi || []).flatMap(a => a.ignote || []))];
-    anteprima = { voci: r.voci, pasto: r.pasto, giorno: r.giorno, giornoDetto: r.giornoDetto, testo, solita: vero !== testo ? vero : null, ignote };
+    anteprima = { voci: r.voci, pasto: r.pasto, giorno: r.giorno, giornoDetto: r.giornoDetto, ricette: r.ricette || [], testo, solita: vero !== testo ? vero : null, ignote };
     if (prima && prima.voci.length === r.voci.length) {
       r.voci.forEach((v, i) => { const p = prima.voci[i]; if (p && p.toccata && p.origine === (v.cibo || v.parole)) anteprima.voci[i] = p; });
     }
@@ -613,10 +700,11 @@
       for (const w of anteprima.ignote) ig.appendChild(tasto('', '«' + w + '» ?', () => parolaIgnota(w)));
     }
     disegnaDubbi();
+    disegnaRicette();
     $('salva').disabled = !voci.some(v => !v.sconosciuto);
     $('salva').textContent = 'Salva' + (g !== oggi() ? ' in ' + nomeGiorno(g).toLowerCase() : '') + (voci.some(v => !v.sconosciuto) ? ' · ' + n0(t.k) + ' kcal' : '');
   }
-  campoFrase.addEventListener('input', () => { if (!campoFrase.value.trim()) { pastoScelto = null; giornoScelto = null; } rileggi(); });
+  campoFrase.addEventListener('input', () => { if (!campoFrase.value.trim()) { pastoScelto = null; giornoScelto = null; quoteScelte = {}; } rileggi(); });
   campoFrase.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); salva(); } });
   // con la tastiera aperta la barra in basso si nasconde (sull'iPhone finirebbe a metà schermo o sopra Salva)
   document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('textarea, input')) document.body.classList.add('scrive'); });
@@ -649,6 +737,45 @@
     });
   });
 
+  // ---- le ricette dette («mezza torta salata fatta con…», 01/12/2026): quanta ne conto, e si cambia con un tocco
+  const QUOTE = [[1, 'tutta'], [0.75, 'tre quarti'], [2 / 3, 'due terzi'], [0.5, 'metà'], [1 / 3, 'un terzo'], [0.25, 'un quarto'], [1 / 6, 'un sesto'], [0.125, 'un ottavo']];
+  function quotaTesto(q) {
+    const x = QUOTE.find(([v]) => Math.abs(v - q) < 0.004);
+    return x ? x[1] : n0(q * 100) + '%';
+  }
+  function disegnaRicette() {
+    const box = $('anteprimaRicette');
+    box.textContent = '';
+    const lista = (anteprima && anteprima.ricette) || [];
+    box.hidden = !lista.length;
+    for (const r of lista) {
+      const riga = el('div', 'ricetta');
+      const p = el('p');
+      const nome = r.nome.replace(/^./, c => c.toUpperCase());
+      if (r.intera && quoteScelte[r.nome] === undefined) p.append('🥧 ', el('b', '', nome), ': ho contato la torta intera, con tutti gli ingredienti. Se ne hai mangiata una parte, toccala:');
+      else {
+        p.append('🥧 ', el('b', '', nome), ': conto ', el('b', '', quotaTesto(r.q)), ' di ogni ingrediente');
+        if (r.fette && r.tot) p.append(' (' + r.fette + (r.fette === 1 ? ' fetta' : ' fette') + ' su ' + r.tot + ')');
+        p.append(r.assunto ? '. Non hai detto di quante fette era: ho pensato 8.' : '.');
+      }
+      riga.appendChild(p);
+      const s = el('div', 'scelte');
+      const scegli = q => { quoteScelte[r.nome] = q; rileggi(); };
+      for (const [q, nomeQ] of QUOTE.filter(([v]) => [1, 0.5, 1 / 3, 0.25].some(x => Math.abs(x - v) < 0.004))) {
+        const b = tasto('chip', nomeQ.replace(/^./, c => c.toUpperCase()), () => scegli(q));
+        b.setAttribute('aria-pressed', String(Math.abs(q - r.q) < 0.004));
+        s.appendChild(b);
+      }
+      if (r.fette) for (const n of [6, 8, 10, 12]) if (n >= r.fette) {
+        const b = tasto('chip', 'Era di ' + n + ' fette', () => scegli(Math.min(1, r.fette / n)));
+        b.setAttribute('aria-pressed', String(r.tot === n));
+        s.appendChild(b);
+      }
+      riga.appendChild(s);
+      box.appendChild(riga);
+    }
+  }
+
   // ---- i dubbi: «200 di pollo» (letto come 200 grammi: a pezzi sarebbero 30 kg) o «20 banane» (2,4 kg). Lui ha detto
   // che un numero da solo vuol dire quanti, e che quando l'app non è sicura deve chiederlo prima di salvare.
   const dubbiAperti = () => anteprima ? anteprima.voci.map((v, i) => [v, i]).filter(([v]) => v.dubbio && !v.confermato && !v.sconosciuto) : [];
@@ -663,7 +790,9 @@
     const r = el('div', 'scelte');
     const conferma = () => { v.confermato = true; v.toccata = true; dopo(); };
     const cambia = (grammi, come) => {
-      const nuovo = Object.assign(ricalcolaVoce(v, grammi), { come, n: come === 'pezzi' ? quanti : grammi, unita: null, dubbio: null, confermato: true, toccata: true, origine: v.origine, pasto: v.pasto });
+      const q = v.quota || 1;
+      const nuovo = Object.assign(ricalcolaVoce(v, grammi * q), { come, n: come === 'pezzi' ? quanti : grammi, unita: null, dubbio: null, confermato: true, toccata: true, origine: v.origine, pasto: v.pasto });
+      if (v.intero) nuovo.intero = Object.assign({}, v.intero, { g: grammi, come, n: come === 'pezzi' ? quanti : grammi, unita: null, misura: 1 });
       anteprima.voci[i] = nuovo; dopo();
     };
     if (d.grammi !== undefined) {
@@ -703,7 +832,8 @@
     return {
       id: nuovoId() + i, gid, d: giorno, t: ora + i, pasto, cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c,
       gr: v.gr, fib: v.fib, stima: !!v.stima, come: v.come, unita: v.unita, n: v.n, misura: v.misura, testo,
-      pezzo: v.testo || '', iv: A.VERSIONE
+      pezzo: v.testo || '', iv: A.VERSIONE,
+      ricetta: v.ricetta || null, quota: v.ricetta ? v.quota : null, intero: v.ricetta && v.intero ? v.intero : null
     };
   }
   function salva() {
@@ -723,7 +853,7 @@
     ultimaRegistrazione = { ids: nuove.map(v => v.id), quando: ora };
     const tot = totali(nuove);
     campoFrase.value = '';
-    anteprima = null; pastoScelto = null; giornoScelto = null;
+    anteprima = null; pastoScelto = null; giornoScelto = null; quoteScelte = {};
     rileggi();
     if (giornoVisto !== giorno) giornoVisto = giorno;
     disegnaOggi();
@@ -833,7 +963,7 @@
     apriFoglio(v.nome, corpo => {
       foglioGrammi(corpo, v, g => {
         const nuovo = ricalcolaVoce(v, g);
-        nuovo.toccata = true; nuovo.come = 'peso'; nuovo.unita = null; nuovo.n = g; nuovo.origine = v.origine; nuovo.dubbio = null; nuovo.confermato = true;
+        nuovo.toccata = true; nuovo.come = 'peso'; nuovo.unita = null; nuovo.n = g; nuovo.origine = v.origine; nuovo.dubbio = null; nuovo.confermato = true; nuovo.quota = null; nuovo.intero = null;
         const imparata = Math.abs(g - v.g) >= 1 ? imparaPorzione(v, g) : null;
         anteprima.voci[i] = nuovo;
         chiudiFoglio(); disegnaAnteprima();
@@ -863,7 +993,7 @@
         const nuovo = ricalcolaVoce(v, g);
         const imparata = Math.abs(g - v.g) >= 1 ? imparaPorzione(v, g) : null;
         const primaT = totali(vociDel(v.d));
-        Object.assign(v, nuovo, { come: 'peso', unita: null, n: g, mano: true });
+        Object.assign(v, nuovo, { come: 'peso', unita: null, n: g, mano: true, quota: null, intero: null });
         scrivi(); chiudiFoglio(); disegnaOggi();
         const ap = appenaPresi(primaT, totali(vociDel(v.d)), obiettiviDel(v.d));
         if (ap.quali.length) { festa(ap); suonaGesto('obiettivo'); }
@@ -1678,6 +1808,7 @@
       voce('🤖', 'Copia per Claude', 'Peso, calorie e ultimi 14 giorni', apriCopiaClaude);
       voce('🔍', 'Cerca nei pasti', 'Quando hai mangiato una cosa, e quanto', apriCercaPasti);
       voce('📅', 'Il mese', 'Giorno per giorno, obiettivi presi', () => { chiudiFoglio(); setTimeout(apriCalendario, 50); });
+      voce('📊', 'La settimana', 'Medie, obiettivi presi, peso: da condividere', () => { chiudiFoglio(); setTimeout(() => apriSettimana(), 50); });
       voce('🛒', 'Prodotto confezionato', 'Per nome o col codice a barre (Open Food Facts)', () => apriRicercaProdotti('', prodottoNellaFrase));
       voce('🎨', 'Stile', document.documentElement.dataset.stile === 'classico' ? 'Classico' : 'Brace', apriStile);
       voce('🔊', 'Suoni', !S ? 'Non disponibili' : (pref.siglaAccesa === false ? 'Sigla spenta' : 'Sigla: ' + (S.SIGLE.find(s => s.id === suonoSigla()) || {}).nome), apriSuoni);
@@ -2462,6 +2593,6 @@
     versione: VERSIONE, stato: () => stato, pref: () => pref, testoClaude, testoEsportazione, importaTesto, applicaProfilo,
     dispendio, tendenza, ritmo, vai, cambiaGiorno, salva, rileggi, anteprima: () => anteprima, statoVoce: () => statoVoce,
     controllaVersione, versionePronta: () => versionePronta, soliteSpese, oggi, frasiDaSistemare,
-    ridisegna: () => { scrivi(); disegnaOggi(); }, obiettiviDel, statoMemoria, compatta, espandi, apriCalendario, apriCercaPasti, diFila
+    ridisegna: () => { scrivi(); disegnaOggi(); }, obiettiviDel, statoMemoria, compatta, espandi, apriCalendario, apriCercaPasti, diFila, riassuntoSettimana, testoSettimana, apriSettimana
   };
 })();
