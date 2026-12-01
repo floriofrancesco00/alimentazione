@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-1321';
-  const NOVITA = 'tocca un alimento → «Rileggi la frase» per correggere quello già salvato';
+  const VERSIONE = '2026.12.01-1457';
+  const NOVITA = '29 campioni con più foto da scorrere e nuove frasi';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -1089,7 +1089,7 @@
         corpo.appendChild(el('div', 'sottotitolo', 'Foto e frasi dei campioni'));
         corpo.appendChild(el('p', 'nota', 'Foto da Wikimedia Commons, con la loro licenza; frasi da Wikiquote, con la fonte, tradotte in italiano.'));
         const ul = el('ul', 'lista-semplice');
-        for (const c of CAMPIONI) ul.appendChild(el('li', '', c.nome + ': foto di ' + c.autore + ' · ' + c.licenza));
+        for (const c of CAMPIONI) for (const f of c.foto || []) ul.appendChild(el('li', '', c.nome + ': foto di ' + f.autore + ' · ' + f.licenza));
         corpo.appendChild(ul);
       }
     });
@@ -1137,7 +1137,7 @@
   (function trascina() {
     const f = $('foglio');
     let y0 = null, dy = 0;
-    f.addEventListener('touchstart', e => { if (f.scrollTop > 0 || e.touches.length !== 1) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
+    f.addEventListener('touchstart', e => { if (f.scrollTop > 0 || e.touches.length !== 1 || (e.target.closest && e.target.closest('.galleria'))) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; }, { passive: true });
     f.addEventListener('touchmove', e => {
       if (y0 === null) return;
       dy = e.touches[0].clientY - y0;
@@ -1515,27 +1515,30 @@
     return { c, f: c.frasi[((giro % c.frasi.length) + c.frasi.length) % c.frasi.length] };
   }
   const modoFoto = () => pref.foto || 'giorno';
+  // dal 01/12/2026 ogni campione ha una lista di foto (anche vuota: chi non ne ha di libere mostra la brace).
+  // fotoOra = { c, f }: il campione e la sua foto in alto.
   function scegliFoto(nuovaApertura) {
     if (!CAMPIONI || modoFoto() === 'nessuna') return null;
     if (modoFoto() === 'caso') {
       if (fotoOra && !nuovaApertura) return fotoOra;
-      const altri = CAMPIONI.filter(c => !fotoOra || c.id !== fotoOra.id);
-      return altri[Math.floor(Math.random() * altri.length)];
+      const tutte = CAMPIONI.flatMap(c => (c.foto || []).map(f => ({ c, f })));
+      const altre = tutte.filter(x => !fotoOra || x.f.f !== fotoOra.f.f);
+      return altre.length ? altre[Math.floor(Math.random() * altre.length)] : null;
     }
     const g = campioneDi(oggi());
-    return g ? g.c : null;
+    return g && g.c.foto && g.c.foto.length ? { c: g.c, f: g.c.foto[0] } : null;
   }
-  function mettiFoto(c) {
+  function mettiFoto(x) {
     const f = $('foto');
-    document.body.classList.toggle('con-foto', !!c);
-    if (!c) { f.classList.remove('pronta'); f.style.backgroundImage = ''; fotoOra = null; return; }
-    if (fotoOra && fotoOra.id === c.id && f.classList.contains('pronta')) return;
-    fotoOra = c;
+    document.body.classList.toggle('con-foto', !!x);
+    if (!x) { f.classList.remove('pronta'); f.style.backgroundImage = ''; fotoOra = null; return; }
+    if (fotoOra && fotoOra.f.f === x.f.f && f.classList.contains('pronta')) return;
+    fotoOra = x;
     const img = new Image();
-    img.onload = () => { if (fotoOra !== c) return; f.style.backgroundImage = 'url("campioni/' + c.foto + '")'; f.classList.add('pronta'); };
-    img.onerror = () => { if (fotoOra === c) { document.body.classList.remove('con-foto'); f.classList.remove('pronta'); } };
-    img.src = 'campioni/' + c.foto;
-    $('fotoNome').textContent = c.nome;
+    img.onload = () => { if (fotoOra !== x) return; f.style.backgroundImage = 'url("campioni/' + x.f.f + '")'; f.classList.add('pronta'); };
+    img.onerror = () => { if (fotoOra === x) { document.body.classList.remove('con-foto'); f.classList.remove('pronta'); } };
+    img.src = 'campioni/' + x.f.f;
+    $('fotoNome').textContent = x.c.nome;
   }
   function disegnaCampione() {
     const g = campioneDi(oggi());
@@ -1545,17 +1548,42 @@
     $('campioneNome').textContent = 'Bodybuilder del giorno · ' + g.c.nome;
     $('campioneFrase').textContent = '«' + g.f.it + '»';
   }
+  // la scheda: le sue foto in una galleria da scorrere col dito (sua richiesta del 01/12/2026), poi titoli e frasi
   function schedaCampione(corpo, c, frasi) {
-    const foto = el('div', 'foto-anteprima');
-    foto.style.backgroundImage = 'url("campioni/' + c.foto + '")';
-    corpo.appendChild(foto);
-    corpo.appendChild(el('p', 'nota', c.titoli));
+    const foto = c.foto || [];
+    if (foto.length) {
+      const gal = el('div', 'galleria');
+      for (const f of foto) {
+        const d = el('div', 'galleria-foto');
+        d.style.backgroundImage = 'url("campioni/' + f.f + '")';
+        gal.appendChild(d);
+      }
+      corpo.appendChild(gal);
+      const conto = el('p', 'galleria-conto', foto.length > 1 ? '1 di ' + foto.length + ' · scorri per le altre' : '');
+      const credito = el('p', 'nota', '');
+      const aggiorna = () => {
+        const n = Math.min(foto.length - 1, Math.max(0, Math.round(gal.scrollLeft / Math.max(1, gal.clientWidth + 10))));
+        if (foto.length > 1) conto.textContent = (n + 1) + ' di ' + foto.length + (n === 0 ? ' · scorri per le altre' : '');
+        credito.textContent = 'Foto: ' + foto[n].autore + ' · ' + foto[n].licenza + ' (Wikimedia Commons)';
+      };
+      gal.addEventListener('scroll', aggiorna, { passive: true });
+      corpo.appendChild(conto);
+      aggiorna();
+      corpo.appendChild(el('p', 'nota', c.titoli));
+      for (const f of frasi) {
+        corpo.appendChild(el('p', 'citazione', '«' + f.it + '»'));
+        corpo.appendChild(el('p', 'originale', '“' + f.en + '”'));
+        corpo.appendChild(el('p', 'nota', 'Fonte: ' + f.fonte));
+      }
+      corpo.appendChild(credito);
+      return;
+    }
+    corpo.appendChild(el('p', 'nota', c.titoli + ' · nessuna foto libera da mostrare'));
     for (const f of frasi) {
       corpo.appendChild(el('p', 'citazione', '«' + f.it + '»'));
       corpo.appendChild(el('p', 'originale', '“' + f.en + '”'));
       corpo.appendChild(el('p', 'nota', 'Fonte: ' + f.fonte));
     }
-    corpo.appendChild(el('p', 'nota', 'Foto: ' + c.autore + ' · ' + c.licenza + ' (Wikimedia Commons)'));
   }
   function apriCampione() {
     const g = campioneDi(oggi());
@@ -1585,8 +1613,9 @@
       const m = el('div', 'miniature');
       for (const c of CAMPIONI) {
         const b = tasto('', '', () => apriFoglio(c.nome, c2 => schedaCampione(c2, c, c.frasi)));
-        b.style.backgroundImage = 'url("campioni/' + c.mini + '")';
-        b.appendChild(el('span', '', c.nome));
+        if (c.mini) b.style.backgroundImage = 'url("campioni/' + c.mini + '")';
+        else { b.classList.add('senza-foto'); b.appendChild(el('b', '', c.nome.split(' ').map(p => p[0]).join(''))); }
+        b.appendChild(el('span', '', c.nome + (c.foto && c.foto.length > 1 ? ' · ' + c.foto.length : '')));
         m.appendChild(b);
       }
       corpo.appendChild(m);

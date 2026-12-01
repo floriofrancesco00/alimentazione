@@ -3,7 +3,7 @@
    A ogni pubblicazione cambia VERSIONE, il telefono scarica i file nuovi e butta i vecchi. */
 importScripts('edizione.js');
 const PREFISSO = (self.EDIZIONE && self.EDIZIONE.cache) || 'alim-';
-const VERSIONE = '2026.12.01-1321';
+const VERSIONE = '2026.12.01-1457';
 const CACHE = PREFISSO + VERSIONE;
 const FILE = [
   './',
@@ -29,9 +29,11 @@ const FILE = [
 ];
 // Le foto dei campioni (fai_campioni.py) stanno in una memoria a parte che non cambia a ogni versione: si scaricano una
 // volta sola. Se cambiano le foto, cambia CAMPIONI_CACHE.
-const CAMPIONI_CACHE = PREFISSO + 'campioni-1';
-const FOTO = ['arnold', 'coleman', 'haney', 'yates', 'greene', 'ferrigno', 'columbu', 'platz', 'pearl', 'lalanne', 'cutler']
-  .flatMap(n => ['./campioni/' + n + '.webp', './campioni/' + n + '-mini.webp']);
+const CAMPIONI_CACHE = PREFISSO + 'campioni-2';   // 2: dal 01/12/2026 più foto per campione (nomi nuovi)
+// all'installazione si tengono la prima foto e la miniatura di ogni campione; le altre quando si guardano
+const fotoDaTenere = () => fetch('./campioni/campioni.json?v=' + VERSIONE, { cache: 'reload' }).then(r => r.json())
+  .then(l => l.flatMap(c => (c.foto && c.foto.length ? ['./campioni/' + c.foto[0].f, './campioni/' + c.mini] : [])))
+  .catch(() => []);
 // solo le memorie di questa app: sullo stesso dominio c'è anche Che Conti Devastanti («conti-…»)
 const mia = k => k.startsWith(PREFISSO) && /^\d/.test(k.slice(PREFISSO.length));
 
@@ -47,8 +49,8 @@ self.addEventListener('install', evento => {
         return [u, new Response(corpo, { status: r.status, statusText: r.statusText, headers: r.headers })];
       })))
       .then(coppie => caches.open(CACHE).then(cache => Promise.all(coppie.map(([u, r]) => cache.put(u, r)))))
-      .then(() => caches.open(CAMPIONI_CACHE))
-      .then(cache => Promise.all(FOTO.map(async u => {
+      .then(() => Promise.all([caches.open(CAMPIONI_CACHE), fotoDaTenere()]))
+      .then(([cache, foto]) => Promise.all(foto.map(async u => {
         try { if (!(await cache.match(u))) await cache.add(new Request(u, { cache: 'no-cache' })); }
         catch (e) { /* senza rete: la si tiene la prossima volta che si vede */ }
       })))
@@ -64,7 +66,7 @@ self.addEventListener('message', evento => {
 self.addEventListener('activate', evento => {
   evento.waitUntil(
     caches.keys()
-      .then(chiavi => Promise.all(chiavi.filter(k => mia(k) && k !== CACHE).map(k => caches.delete(k))))
+      .then(chiavi => Promise.all(chiavi.filter(k => (mia(k) && k !== CACHE) || (k.startsWith(PREFISSO + 'campioni-') && k !== CAMPIONI_CACHE)).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

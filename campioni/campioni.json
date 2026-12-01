@@ -3,7 +3,29 @@
   "id": "arnold",
   "nome": "Arnold Schwarzenegger",
   "titoli": "7 volte Mr. Olympia (1970-1975, 1980)",
-  "foto": "arnold.webp",
+  "foto": [
+   {
+    "f": "arnold-1.webp",
+    "autore": "Madison Square Garden Center",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Arnold_Schwarzenegger_1974.jpg",
+    "file": "File:Arnold Schwarzenegger 1974.jpg"
+   },
+   {
+    "f": "arnold-2.webp",
+    "autore": "Mario Pena",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Arnold_Schwarzenegger_September_2017.jpg",
+    "file": "File:Arnold Schwarzenegger September 2017.jpg"
+   },
+   {
+    "f": "arnold-3.webp",
+    "autore": "Gage Skidmore",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Arnold_Schwarzenegger_by_Gage_Skidmore_3.jpg",
+    "file": "File:Arnold Schwarzenegger by Gage Skidmore 3.jpg"
+   }
+  ],
   "mini": "arnold-mini.webp",
   "frasi": [
    {
@@ -35,18 +57,48 @@
     "en": "With my way of thinking, you always shoot for the top.",
     "it": "Col mio modo di pensare, si punta sempre alla vetta.",
     "fonte": "60 Minutes, 31 ottobre 2004"
+   },
+   {
+    "en": "Remember, too much can be as bad as too little when it comes to bodybuilding training.",
+    "it": "Ricorda: nell'allenamento del bodybuilding, troppo può essere dannoso quanto troppo poco.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
    }
-  ],
-  "autore": "Madison Square Garden Center",
-  "licenza": "Public domain",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Arnold_Schwarzenegger_1974.jpg",
-  "file": "File:Arnold Schwarzenegger 1974.jpg"
+  ]
  },
  {
   "id": "coleman",
   "nome": "Ronnie Coleman",
   "titoli": "8 volte Mr. Olympia di fila (1998-2005)",
-  "foto": "coleman.webp",
+  "foto": [
+   {
+    "f": "coleman-1.webp",
+    "autore": "www.localfitness.com.au",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_8_x_Mr_Olympia_-_2009_-_5.png",
+    "file": "File:Ronnie Coleman 8 x Mr Olympia - 2009 - 5.png"
+   },
+   {
+    "f": "coleman-2.webp",
+    "autore": "www.localfitness.com.au",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_8_x_Mr_Olympia_-_2009_-_4.png",
+    "file": "File:Ronnie Coleman 8 x Mr Olympia - 2009 - 4.png"
+   },
+   {
+    "f": "coleman-3.webp",
+    "autore": "www.localfitness.com.au",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_8_x_Mr_Olympia_-_2009_-_7.png",
+    "file": "File:Ronnie Coleman 8 x Mr Olympia - 2009 - 7.png"
+   },
+   {
+    "f": "coleman-4.webp",
+    "autore": "Haribhagirath",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_Invited_Guest.jpg",
+    "file": "File:Ronnie Coleman Invited Guest.jpg"
+   }
+  ],
   "mini": "coleman-mini.webp",
   "frasi": [
    {
@@ -73,54 +125,117 @@
     "en": "It's almost better than winning the lottery, because you worked for it.",
     "it": "È quasi meglio che vincere alla lotteria, perché te lo sei guadagnato.",
     "fonte": "The Dallas Morning News, 3 ottobre 1999, sul primo Mr. Olympia"
+   },
+   {
+    "en": "I would wake up in the middle of the night to have a big protein shake because that's the only way I could get all of my meals in.",
+    "it": "Mi svegliavo in piena notte per bermi un grosso frullato di proteine: era l'unico modo per fare tutti i miei pasti.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "The best exercises are the old school hard ones that no one likes to do. Squat, deadlift, bent over rows.",
+    "it": "Gli esercizi migliori sono quelli duri della vecchia scuola, che nessuno ha voglia di fare. Squat, stacco, rematore.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
    }
-  ],
-  "autore": "www.localfitness.com.au",
-  "licenza": "CC BY-SA 3.0",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Ronnie_Coleman_8_x_Mr_Olympia_-_2009_-_5.png",
-  "file": "File:Ronnie Coleman 8 x Mr Olympia - 2009 - 5.png"
+  ]
  },
  {
   "id": "haney",
   "nome": "Lee Haney",
   "titoli": "8 volte Mr. Olympia di fila (1984-1991)",
-  "foto": "haney.webp",
+  "foto": [
+   {
+    "f": "haney-1.webp",
+    "autore": "Ciuffo",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:7-4-1988_Lee_Haney_Mr._Olympia_dal_1984_al_1991.JPG",
+    "file": "File:7-4-1988 Lee Haney Mr. Olympia dal 1984 al 1991.JPG"
+   },
+   {
+    "f": "haney-2.webp",
+    "autore": "Staff Sgt. Tracy J. Smith, Georgia National Guard",
+    "licenza": "CC BY 2.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Lee_Haney_2014.jpg",
+    "file": "File:Lee Haney 2014.jpg"
+   }
+  ],
   "mini": "haney-mini.webp",
   "frasi": [
    {
     "en": "Train to stimulate, not annihilate.",
     "it": "Allenati per stimolare, non per annientare.",
     "fonte": "Il suo motto più famoso (voce «Lee Haney» di Wikipedia)"
+   },
+   {
+    "en": "The world wasn't formed in one day, and neither were we. Set small goals and build upon them.",
+    "it": "Il mondo non è stato fatto in un giorno, e neanche noi. Datti piccoli obiettivi e costruisci sopra quelli.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "I made sure quality nutrition was a part of my daily existence.",
+    "it": "Mi sono assicurato che mangiare bene facesse parte di ogni mio giorno.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
    }
-  ],
-  "autore": "Ciuffo",
-  "licenza": "CC BY-SA 4.0",
-  "pagina": "https://commons.wikimedia.org/wiki/File:7-4-1988_Lee_Haney_Mr._Olympia_dal_1984_al_1991.JPG",
-  "file": "File:7-4-1988 Lee Haney Mr. Olympia dal 1984 al 1991.JPG"
+  ]
  },
  {
   "id": "yates",
   "nome": "Dorian Yates",
   "titoli": "6 volte Mr. Olympia di fila (1992-1997)",
-  "foto": "yates.webp",
+  "foto": [
+   {
+    "f": "yates-1.webp",
+    "autore": "Beaverino",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Dorian_yates.png",
+    "file": "File:Dorian yates.png"
+   }
+  ],
   "mini": "yates-mini.webp",
   "frasi": [
    {
     "en": "If you feel you can attempt a second set, then you couldn't have been pulling out all the stops during the first set.",
     "it": "Se senti di poter fare una seconda serie, allora nella prima non hai dato davvero tutto.",
     "fonte": "Citato in «HIT Training», The Barbell, 16 novembre 2023"
+   },
+   {
+    "en": "The path to added muscle is consuming more calories than the amount needed to keep your current body weight unchanged.",
+    "it": "La strada per mettere muscoli è mangiare più calorie di quelle che servono a tenere il peso com'è.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "Each workout is like a brick in a building, and every time you go in there and do a half-assed workout, you're not laying a brick down. Somebody else is.",
+    "it": "Ogni allenamento è un mattone di un palazzo, e ogni volta che entri e ti alleni a metà non stai posando un mattone. Lo sta posando qualcun altro.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
    }
-  ],
-  "autore": "Beaverino",
-  "licenza": "CC BY-SA 4.0",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Dorian_yates.png",
-  "file": "File:Dorian yates.png"
+  ]
  },
  {
   "id": "greene",
   "nome": "Kai Greene",
   "titoli": "3 volte Arnold Classic (2009, 2010, 2016), 3 volte secondo al Mr. Olympia",
-  "foto": "greene.webp",
+  "foto": [
+   {
+    "f": "greene-1.webp",
+    "autore": "LocalFitness Pty Ltd ( LocalFitness )",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Kai_Greene_IFBB_2009_Australia_5.jpg",
+    "file": "File:Kai Greene IFBB 2009 Australia 5.jpg"
+   },
+   {
+    "f": "greene-2.webp",
+    "autore": "www.localfitness.com.au",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Kai_Greene_IFBB_2009_Australia_4.jpg",
+    "file": "File:Kai Greene IFBB 2009 Australia 4.jpg"
+   },
+   {
+    "f": "greene-3.webp",
+    "autore": "www.localfitness.com.au",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Kai_Greene_IFBB_2009_Australia_1.jpg",
+    "file": "File:Kai Greene IFBB 2009 Australia 1.jpg"
+   }
+  ],
   "mini": "greene-mini.webp",
   "frasi": [
    {
@@ -133,17 +248,35 @@
     "it": "La connessione mente-muscolo è il fattore numero uno dell'allenamento.",
     "fonte": "FLEX, «Kai's 10 Big Back Principles»"
    }
-  ],
-  "autore": "LocalFitness Pty Ltd ( LocalFitness )",
-  "licenza": "CC BY-SA 3.0",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Kai_Greene_IFBB_2009_Australia_5.jpg",
-  "file": "File:Kai Greene IFBB 2009 Australia 5.jpg"
+  ]
  },
  {
   "id": "ferrigno",
   "nome": "Lou Ferrigno",
   "titoli": "Mr. Universo IFBB 1973 e 1974, l'Incredibile Hulk in tv",
-  "foto": "ferrigno.webp",
+  "foto": [
+   {
+    "f": "ferrigno-1.webp",
+    "autore": "CBS Television",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Lou_Ferrigno_Incredible_Hulk.jpg",
+    "file": "File:Lou Ferrigno Incredible Hulk.jpg"
+   },
+   {
+    "f": "ferrigno-2.webp",
+    "autore": "Thivierr",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Lou_Ferrigno.jpg",
+    "file": "File:Lou Ferrigno.jpg"
+   },
+   {
+    "f": "ferrigno-3.webp",
+    "autore": "Toglenn",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Lou_Ferrigno_2012.jpg",
+    "file": "File:Lou Ferrigno 2012.jpg"
+   }
+  ],
   "mini": "ferrigno-mini.webp",
   "frasi": [
    {
@@ -151,35 +284,67 @@
     "it": "Ero ossessionato dalla forza. Volevo essere abbastanza forte da potermi difendere.",
     "fonte": "People, 20 maggio 2021"
    }
-  ],
-  "autore": "CBS Television",
-  "licenza": "Public domain",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Lou_Ferrigno_Incredible_Hulk.jpg",
-  "file": "File:Lou Ferrigno Incredible Hulk.jpg"
+  ]
  },
  {
   "id": "columbu",
   "nome": "Franco Columbu",
   "titoli": "2 volte Mr. Olympia (1976, 1981), sardo di Ollolai",
-  "foto": "columbu.webp",
+  "foto": [
+   {
+    "f": "columbu-1.webp",
+    "autore": "Unknown author Unknown author",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Franco_Columbu_Sardegna_anni_70.jpg",
+    "file": "File:Franco Columbu Sardegna anni 70.jpg"
+   },
+   {
+    "f": "columbu-2.webp",
+    "autore": "autore su Commons",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:RENATO_BERTAGNA_E_FRANCO_COLUMBU.jpeg",
+    "file": "File:RENATO BERTAGNA E FRANCO COLUMBU.jpeg"
+   },
+   {
+    "f": "columbu-3.webp",
+    "autore": "Unknown author Unknown author",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Columbu_Rossellini_Sardegna_anni_70.jpg",
+    "file": "File:Columbu Rossellini Sardegna anni 70.jpg"
+   }
+  ],
   "mini": "columbu-mini.webp",
   "frasi": [
    {
     "en": "I was always skinny. Until I was 11, I got beat up a lot. Then one day, I started beating people up. Nobody could touch me.",
     "it": "Sono sempre stato magro. Fino a 11 anni le prendevo spesso. Poi un giorno ho cominciato a darle io. Nessuno poteva toccarmi.",
     "fonte": "Nel 1982, riportato dal New York Times (2 settembre 2019)"
+   },
+   {
+    "en": "Fall in love with the process and the results will come.",
+    "it": "Innamorati del percorso, e i risultati arriveranno.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "To build larger, more muscular arms, you must increase your bodyweight.",
+    "it": "Per costruire braccia più grosse e muscolose devi aumentare il tuo peso.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
    }
-  ],
-  "autore": "Unknown author Unknown author",
-  "licenza": "Public domain",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Franco_Columbu_Sardegna_anni_70.jpg",
-  "file": "File:Franco Columbu Sardegna anni 70.jpg"
+  ]
  },
  {
   "id": "platz",
   "nome": "Tom Platz",
   "titoli": "Mr. Universo, «The Quadfather» per le sue gambe",
-  "foto": "platz.webp",
+  "foto": [
+   {
+    "f": "platz-1.webp",
+    "autore": "Ciuffo",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:13_Maggio_1995_Paolo_Tassetto_con_Tom_Platz,_Mr._Universo.JPG",
+    "file": "File:13 Maggio 1995 Paolo Tassetto con Tom Platz, Mr. Universo.JPG"
+   }
+  ],
   "mini": "platz-mini.webp",
   "frasi": [
    {
@@ -187,17 +352,35 @@
     "it": "Lo squat non è una cosa di cui fai qualche ripetizione e poi passi ad altro. È una religione. Questo è l'altare.",
     "fonte": "Tom Platz Legendary LEGDAY, con David Hoffmann (6 giugno 2018)"
    }
-  ],
-  "autore": "Ciuffo",
-  "licenza": "CC BY-SA 4.0",
-  "pagina": "https://commons.wikimedia.org/wiki/File:13_Maggio_1995_Paolo_Tassetto_con_Tom_Platz,_Mr._Universo.JPG",
-  "file": "File:13 Maggio 1995 Paolo Tassetto con Tom Platz, Mr. Universo.JPG"
+  ]
  },
  {
   "id": "pearl",
   "nome": "Bill Pearl",
   "titoli": "4 volte Mr. Universo, Mr. America 1953",
-  "foto": "pearl.webp",
+  "foto": [
+   {
+    "f": "pearl-1.webp",
+    "autore": "Irvin Johnson Health Studio",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Bill_Pearl_1953_Mr_America.jpg",
+    "file": "File:Bill Pearl 1953 Mr America.jpg"
+   },
+   {
+    "f": "pearl-2.webp",
+    "autore": "Associated Press",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Bill_Pearl_1956.jpg",
+    "file": "File:Bill Pearl 1956.jpg"
+   },
+   {
+    "f": "pearl-3.webp",
+    "autore": "Associated Press",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Bill_Pearl_and_Paulette_Nelson_1956.jpg",
+    "file": "File:Bill Pearl and Paulette Nelson 1956.jpg"
+   }
+  ],
   "mini": "pearl-mini.webp",
   "frasi": [
    {
@@ -205,17 +388,21 @@
     "it": "Fidati di me: non c'è niente di magico nella carne che ti renda un campione di bodybuilding.",
     "fonte": "Getting Stronger (2005), p. 374"
    }
-  ],
-  "autore": "Irvin Johnson Health Studio",
-  "licenza": "Public domain",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Bill_Pearl_1953_Mr_America.jpg",
-  "file": "File:Bill Pearl 1953 Mr America.jpg"
+  ]
  },
  {
   "id": "lalanne",
   "nome": "Jack LaLanne",
   "titoli": "Il padre del fitness moderno (1914-2011)",
-  "foto": "lalanne.webp",
+  "foto": [
+   {
+    "f": "lalanne-1.webp",
+    "autore": "Photographer: Cliff Riddle, Hollywood",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Jack_LaLanne_1961.JPG",
+    "file": "File:Jack LaLanne 1961.JPG"
+   }
+  ],
   "mini": "lalanne-mini.webp",
   "frasi": [
    {
@@ -233,22 +420,627 @@
     "it": "Odio allenarmi. Lasciare un letto caldo e una donna calda per una palestra fredda alle cinque del mattino: ci vuole disciplina. Ma mi piacciono i risultati. Risultati, risultati, risultati.",
     "fonte": "The Spokesman-Review, 5 ottobre 2004"
    }
-  ],
-  "autore": "Photographer: Cliff Riddle, Hollywood",
-  "licenza": "Public domain",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Jack_LaLanne_1961.JPG",
-  "file": "File:Jack LaLanne 1961.JPG"
+  ]
  },
  {
   "id": "cutler",
   "nome": "Jay Cutler",
   "titoli": "4 volte Mr. Olympia (2006, 2007, 2009, 2010)",
-  "foto": "cutler.webp",
+  "foto": [
+   {
+    "f": "cutler-1.webp",
+    "autore": "Jay_Cutler_bodybuilder_2008.jpg : robbden derivative work: Nesnad ( talk )",
+    "licenza": "CC BY 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Jay_Cutler_bodybuilder_2008-crop.jpg",
+    "file": "File:Jay Cutler bodybuilder 2008-crop.jpg"
+   },
+   {
+    "f": "cutler-2.webp",
+    "autore": "autore su Commons",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Jay_Cutler_at_Muscle_Beach_2007.jpg",
+    "file": "File:Jay Cutler at Muscle Beach 2007.jpg"
+   },
+   {
+    "f": "cutler-3.webp",
+    "autore": "Morten Skovgaard from Copenhagen, Denmark",
+    "licenza": "CC BY 2.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Jay_Cutler_%E2%80%93_Loaded_039_(15263347890).jpg",
+    "file": "File:Jay Cutler – Loaded 039 (15263347890).jpg"
+   }
+  ],
   "mini": "cutler-mini.webp",
-  "frasi": [],
-  "autore": "Jay_Cutler_bodybuilder_2008.jpg : robbden derivative work: Nesnad ( talk )",
-  "licenza": "CC BY 3.0",
-  "pagina": "https://commons.wikimedia.org/wiki/File:Jay_Cutler_bodybuilder_2008-crop.jpg",
-  "file": "File:Jay Cutler bodybuilder 2008-crop.jpg"
+  "frasi": [
+   {
+    "en": "I don't eat for taste, I eat for function.",
+    "it": "Non mangio per il gusto, mangio per la funzione.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "I feel like the fear of losing was what drove me more than anything and I can honestly admit that.",
+    "it": "Sento che la paura di perdere è stata quella che mi ha spinto più di ogni altra cosa, e lo ammetto onestamente.",
+    "fonte": "Generation Iron, «Fear Of Losing Is What Drove Me More Than Anything»"
+   },
+   {
+    "en": "I have always set realistic goals. Actually I don't really think about guys who I have beat because it's not what I am up against, I am up against myself.",
+    "it": "Mi sono sempre dato obiettivi realistici. Non penso agli avversari che ho battuto: non è contro di loro che gareggio, gareggio contro me stesso.",
+    "fonte": "Greatest Physiques, scheda di Jay Cutler"
+   },
+   {
+    "en": "You learn from mistakes, I've failed at so many things and that's how I've become successful.",
+    "it": "Si impara dagli errori: ho fallito in tantissime cose, ed è così che ho avuto successo.",
+    "fonte": "Greatest Physiques, scheda di Jay Cutler"
+   }
+  ]
+ },
+ {
+  "id": "heath",
+  "nome": "Phil Heath",
+  "titoli": "7 volte Mr. Olympia di fila (2011-2017)",
+  "foto": [
+   {
+    "f": "heath-1.webp",
+    "autore": "Entilzha",
+    "licenza": "CC0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Phil_Heath.JPG",
+    "file": "File:Phil Heath.JPG"
+   },
+   {
+    "f": "heath-2.webp",
+    "autore": "Kevin Laval",
+    "licenza": "CC0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Phil_Heath_Kai_Greene.JPG",
+    "file": "File:Phil Heath Kai Greene.JPG"
+   }
+  ],
+  "mini": "heath-mini.webp",
+  "frasi": [
+   {
+    "en": "Sometimes, you just need to have your ass handed to you. That lights a fire under your butt.",
+    "it": "A volte hai solo bisogno di prendere una bella batosta. È quella che ti accende il fuoco sotto il sedere.",
+    "fonte": "Greatest Physiques, scheda di Phil Heath"
+   },
+   {
+    "en": "I have one life, I'm going to go as hard as I can, as smart as I can.",
+    "it": "Ho una vita sola: andrò più forte che posso, nel modo più intelligente che posso.",
+    "fonte": "Greatest Physiques, scheda di Phil Heath"
+   },
+   {
+    "en": "You don't need to reinvent the wheel. You don't have to come up with any exotic movements if what you're currently doing is working.",
+    "it": "Non serve reinventare la ruota. Non devi inventarti esercizi esotici se quello che fai adesso funziona.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   }
+  ]
+ },
+ {
+  "id": "dexter",
+  "nome": "Dexter Jackson",
+  "titoli": "Mr. Olympia 2008, 5 volte Arnold Classic",
+  "foto": [
+   {
+    "f": "dexter-1.webp",
+    "autore": "www.localfitness.com.au, Jahn Schiller",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Dexter_Jackson_IFBB_2008_Australia_3.jpg",
+    "file": "File:Dexter Jackson IFBB 2008 Australia 3.jpg"
+   },
+   {
+    "f": "dexter-2.webp",
+    "autore": "www.localfitness.com.au",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Dexter_Jackson_IFBB_2008_Australia.jpg",
+    "file": "File:Dexter Jackson IFBB 2008 Australia.jpg"
+   },
+   {
+    "f": "dexter-3.webp",
+    "autore": "www.localfitness.com.au",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Dexter_Jackson_IFBB_2008_Australia_4.jpg",
+    "file": "File:Dexter Jackson IFBB 2008 Australia 4.jpg"
+   }
+  ],
+  "mini": "dexter-mini.webp",
+  "frasi": [
+   {
+    "en": "It's not how you train but that you do train that really matters.",
+    "it": "Non conta come ti alleni, conta che ti alleni davvero.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "When my teachers said I would never amount to anything, I knew I would prove them wrong. I wanted nothing more than to work hard to prove that I could be not just something good, but great!",
+    "it": "Quando i miei insegnanti dicevano che non sarei mai diventato nessuno, sapevo che gli avrei dimostrato il contrario. Volevo solo lavorare duro per dimostrare che potevo essere non solo bravo, ma grande!",
+    "fonte": "Greatest Physiques, scheda di Dexter Jackson"
+   },
+   {
+    "en": "I make a point of stressing that 'barbells build muscle'.",
+    "it": "Insisto sempre su questo: «è il bilanciere che costruisce i muscoli».",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   }
+  ]
+ },
+ {
+  "id": "levrone",
+  "nome": "Kevin Levrone",
+  "titoli": "4 volte secondo al Mr. Olympia, «il re senza corona»",
+  "foto": [
+   {
+    "f": "levrone-1.webp",
+    "autore": "Gian LeSbuasser",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Kevin_Levrone.jpg",
+    "file": "File:Kevin Levrone.jpg"
+   },
+   {
+    "f": "levrone-2.webp",
+    "autore": "EastLabs Video",
+    "licenza": "CC BY 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Kevin_Levrone_at_2016_Arnold_Classic_Europe.jpg",
+    "file": "File:Kevin Levrone at 2016 Arnold Classic Europe.jpg"
+   }
+  ],
+  "mini": "levrone-mini.webp",
+  "frasi": [
+   {
+    "en": "As long as you never give up, you'll never lose, no matter how long it takes.",
+    "it": "Finché non ti arrendi, non perdi mai, per quanto tempo ci voglia.",
+    "fonte": "Greatest Physiques, scheda di Kevin Levrone"
+   },
+   {
+    "en": "Flat bench works the whole chest. Squats hit every muscle in the body. Bent Over Rows will get every single muscle in your back.",
+    "it": "La panca piana lavora tutto il petto. Lo squat colpisce ogni muscolo del corpo. Il rematore prende ogni singolo muscolo della schiena.",
+    "fonte": "Greatest Physiques, scheda di Kevin Levrone"
+   }
+  ]
+ },
+ {
+  "id": "mentzer",
+  "nome": "Mike Mentzer",
+  "titoli": "Mr. Universo 1978 con punteggio perfetto, il padre dell'«Heavy Duty»",
+  "foto": [
+   {
+    "f": "mentzer-1.webp",
+    "autore": "Qalamarchuk",
+    "licenza": "CC0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Mike_Mentzer.jpg",
+    "file": "File:Mike Mentzer.jpg"
+   }
+  ],
+  "mini": "mentzer-mini.webp",
+  "frasi": [
+   {
+    "en": "Don't just be a bodybuilder—be the greatest bodybuilder that you can possibly be.",
+    "it": "Non essere solo un bodybuilder: sii il più grande bodybuilder che puoi diventare.",
+    "fonte": "High-Intensity Training the Mike Mentzer Way (attribuita da Goodreads)"
+   },
+   {
+    "en": "Man's proper stature is not one of mediocrity, failure, frustration, or defeat, but one of achievement, strength, and nobility. In short, man can and ought to be a hero.",
+    "it": "La giusta statura dell'uomo non è quella della mediocrità, del fallimento, della frustrazione o della sconfitta, ma quella della conquista, della forza e della nobiltà. In breve, l'uomo può e deve essere un eroe.",
+    "fonte": "Greatest Physiques, scheda di Mike Mentzer"
+   },
+   {
+    "en": "Don't set a goal of gaining 10 pounds of muscle each week or month when you've heard it over and over from all authorities that a 10-pound gain of muscle per year is more realistic.",
+    "it": "Non darti l'obiettivo di mettere 4,5 chili di muscoli a settimana o al mese, quando hai sentito mille volte da tutti gli esperti che 4,5 chili in un anno è più realistico.",
+    "fonte": "High-Intensity Training the Mike Mentzer Way (attribuita da Goodreads)"
+   },
+   {
+    "en": "Don't underestimate the value of a well-balanced diet.",
+    "it": "Non sottovalutare il valore di un'alimentazione equilibrata.",
+    "fonte": "Greatest Physiques, scheda di Mike Mentzer"
+   }
+  ]
+ },
+ {
+  "id": "nubret",
+  "nome": "Serge Nubret",
+  "titoli": "«La Pantera Nera», in Pumping Iron (1977)",
+  "foto": [
+   {
+    "f": "nubret-1.webp",
+    "autore": "Richyep",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Serge_Nubret.jpg",
+    "file": "File:Serge Nubret.jpg"
+   }
+  ],
+  "mini": "nubret-mini.webp",
+  "frasi": [
+   {
+    "en": "My training was based on concentration, and it's impossible to cheat when you are concentrated.",
+    "it": "Il mio allenamento era basato sulla concentrazione, ed è impossibile barare quando sei concentrato.",
+    "fonte": "Greatest Physiques, scheda di Serge Nubret"
+   },
+   {
+    "en": "Bodybuilding is not only a sport, but first an art.",
+    "it": "Il bodybuilding non è solo uno sport: prima di tutto è un'arte.",
+    "fonte": "Greatest Physiques, scheda di Serge Nubret"
+   },
+   {
+    "en": "A bodybuilder is a sculptor that carries with him his own material.",
+    "it": "Un bodybuilder è uno scultore che si porta dietro il proprio materiale.",
+    "fonte": "Greatest Physiques, scheda di Serge Nubret"
+   }
+  ]
+ },
+ {
+  "id": "reeves",
+  "nome": "Steve Reeves",
+  "titoli": "Mr. Universo 1950, Ercole al cinema",
+  "foto": [
+   {
+    "f": "reeves-1.webp",
+    "autore": "Indeciso42 at the Italian Wikipedia project.",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Morgan_il_pirata.jpg",
+    "file": "File:Morgan il pirata.jpg"
+   },
+   {
+    "f": "reeves-2.webp",
+    "autore": "Utente:Vabbè . Original uploader was Vabbè at Italian Wikipedia",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Le_fatiche_di_Ercole_-_Reeves.png",
+    "file": "File:Le fatiche di Ercole - Reeves.png"
+   },
+   {
+    "f": "reeves-3.webp",
+    "autore": "George Quaintance",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Adonis_1957-03.jpg",
+    "file": "File:Adonis 1957-03.jpg"
+   },
+   {
+    "f": "reeves-4.webp",
+    "autore": "Unknown author Unknown author",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Steve_Reeves_1961_crop.png",
+    "file": "File:Steve Reeves 1961 crop.png"
+   }
+  ],
+  "mini": "reeves-mini.webp",
+  "frasi": [
+   {
+    "en": "We should try not only to build a balanced life, but also a balanced physique.",
+    "it": "Dovremmo cercare di costruire non solo una vita equilibrata, ma anche un fisico equilibrato.",
+    "fonte": "Greatest Physiques, scheda di Steve Reeves"
+   },
+   {
+    "en": "When your arms are bigger than your head, something is wrong.",
+    "it": "Quando le braccia sono più grosse della testa, qualcosa non va.",
+    "fonte": "Greatest Physiques, scheda di Steve Reeves"
+   },
+   {
+    "en": "No brain, no gain. Not no pain, no gain… I would do my exercises real strict, real correct.",
+    "it": "Senza cervello niente risultati. Non «senza dolore niente risultati»… Facevo i miei esercizi rigorosissimi, correttissimi.",
+    "fonte": "Greatest Physiques, scheda di Steve Reeves"
+   }
+  ]
+ },
+ {
+  "id": "park",
+  "nome": "Reg Park",
+  "titoli": "3 volte Mr. Universo (1951, 1958, 1965), Ercole al cinema",
+  "foto": [
+   {
+    "f": "park-1.webp",
+    "autore": "Vittorio Cottafavi (director), Carlo Carlini (cinematographer), SPA Cinematografica - Comp",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Ercole_alla_conquista_di_Atlantide_(1961)_Reg_Park_(cropped).png",
+    "file": "File:Ercole alla conquista di Atlantide (1961) Reg Park (cropped).png"
+   },
+   {
+    "f": "park-2.webp",
+    "autore": "Crazybrain89",
+    "licenza": "CC BY-SA 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Reg_Park_Oasis.webp",
+    "file": "File:Reg Park Oasis.webp"
+   },
+   {
+    "f": "park-3.webp",
+    "autore": "film director: Vittorio Cottafavi",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Laura_Efrikian_and_Reg_Park.jpg",
+    "file": "File:Laura Efrikian and Reg Park.jpg"
+   }
+  ],
+  "mini": "park-mini.webp",
+  "frasi": [
+   {
+    "en": "I liked to eat like a king.",
+    "it": "Mi piaceva mangiare come un re.",
+    "fonte": "Greatest Physiques, scheda di Reg Park"
+   }
+  ]
+ },
+ {
+  "id": "sandow",
+  "nome": "Eugen Sandow",
+  "titoli": "Il padre del bodybuilding (1867-1925)",
+  "foto": [
+   {
+    "f": "sandow-1.webp",
+    "autore": "D. Bernard & Co, Melbourne",
+    "licenza": "CC BY 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:%22A_New_Sandow_Pose_(VII)%22,_Eugen_Sandow_Wellcome_L0035269.jpg",
+    "file": "File:\"A New Sandow Pose (VII)\", Eugen Sandow Wellcome L0035269.jpg"
+   },
+   {
+    "f": "sandow-2.webp",
+    "autore": "Rijksmuseum",
+    "licenza": "CC0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Academische_figuurstudie_van_Eugen_Sandow_Sandow_(titel_op_object),_RP-F-2012-96-136.jpg",
+    "file": "File:Academische figuurstudie van Eugen Sandow Sandow (titel op object), RP-F-2012-96-136.jpg"
+   },
+   {
+    "f": "sandow-3.webp",
+    "autore": "autore su Commons",
+    "licenza": "CC BY 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Eugen_Sandow;_Life_of_the_Author_as_told_in_Photographs_Wellcome_L0033345.jpg",
+    "file": "File:Eugen Sandow; Life of the Author as told in Photographs Wellcome L0033345.jpg"
+   },
+   {
+    "f": "sandow-4.webp",
+    "autore": "autore su Commons",
+    "licenza": "CC BY 4.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Eugen_Sandow;_Life_of_the_Author_as_told_in_Photographs_Wellcome_L0033358.jpg",
+    "file": "File:Eugen Sandow; Life of the Author as told in Photographs Wellcome L0033358.jpg"
+   }
+  ],
+  "mini": "sandow-mini.webp",
+  "frasi": [
+   {
+    "en": "Nothing, in my opinion, is better than the use of the dumb-bell, for developing the whole system, particularly if it is used intelligently, and with a knowledge of the location and functions of the muscles.",
+    "it": "Niente, secondo me, è meglio del manubrio per sviluppare tutto il corpo, soprattutto se lo si usa con intelligenza, sapendo dove sono i muscoli e a cosa servono.",
+    "fonte": "Strength and How to Obtain It (1897), da Greatest Physiques, scheda di Eugen Sandow"
+   }
+  ]
+ },
+ {
+  "id": "grimek",
+  "nome": "John Grimek",
+  "titoli": "Mr. America 1940 e 1941, Mr. Universo 1948",
+  "foto": [
+   {
+    "f": "grimek-1.webp",
+    "autore": "Strength and Health Magazine",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:John_Grimek_-_Strength_and_Health_Sep_1945.jpg",
+    "file": "File:John Grimek - Strength and Health Sep 1945.jpg"
+   },
+   {
+    "f": "grimek-2.webp",
+    "autore": "autore su Commons",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Vue_d%27un_portrait_de_John_Grimek_-_Desbonnet,_Edmond_-_btv1b10709275k.jpg",
+    "file": "File:Vue d'un portrait de John Grimek - Desbonnet, Edmond - btv1b10709275k.jpg"
+   },
+   {
+    "f": "grimek-3.webp",
+    "autore": "autore su Commons",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Vue_d%27un_portrait_de_John_Grimek_-_Desbonnet,_Edmond_-_btv1b107092672.jpg",
+    "file": "File:Vue d'un portrait de John Grimek - Desbonnet, Edmond - btv1b107092672.jpg"
+   }
+  ],
+  "mini": "grimek-mini.webp",
+  "frasi": [
+   {
+    "en": "Train consistently 2-3 days per week and add weight to the bar whenever possible and get lots of rest, eat good food and drink plenty of water.",
+    "it": "Allenati con costanza 2-3 volte a settimana, aggiungi peso al bilanciere appena puoi, riposa tanto, mangia bene e bevi tanta acqua.",
+    "fonte": "Greatest Physiques, scheda di John Grimek"
+   }
+  ]
+ },
+ {
+  "id": "scott",
+  "nome": "Larry Scott",
+  "titoli": "Il primo Mr. Olympia (1965, 1966)",
+  "foto": [
+   {
+    "f": "scott-1.webp",
+    "autore": "Gene Mozee",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Bodybuilder_Larry_Scott.jpg",
+    "file": "File:Bodybuilder Larry Scott.jpg"
+   },
+   {
+    "f": "scott-2.webp",
+    "autore": "Anonymous Unknown author",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Larry_Scott_1963.png",
+    "file": "File:Larry Scott 1963.png"
+   },
+   {
+    "f": "scott-3.webp",
+    "autore": "Bob Mizer",
+    "licenza": "Public domain",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Physique_Pictorial_Vol_12_No_1.djvu",
+    "file": "File:Physique Pictorial Vol 12 No 1.djvu"
+   }
+  ],
+  "mini": "scott-mini.webp",
+  "frasi": [
+   {
+    "en": "Motivate the mind, the body will follow.",
+    "it": "Motiva la mente, il corpo seguirà.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "When I say bodybuilding is 80% nutrition, that doesn't mean that you don't have to work out [...]. Working out is catabolic. You tear your body down. Muscle breaks down. You gain while you rest and when you supply yourself with lots of good nutrition.",
+    "it": "Quando dico che il bodybuilding è per l'80% alimentazione, non vuol dire che non devi allenarti. Allenarsi è catabolico: il corpo si rompe, il muscolo si consuma. Cresci mentre riposi e quando ti dai tanto buon cibo.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   }
+  ]
+ },
+ {
+  "id": "bumstead",
+  "nome": "Chris Bumstead",
+  "titoli": "6 volte Mr. Olympia Classic Physique (2019-2024)",
+  "foto": [
+   {
+    "f": "bumstead-1.webp",
+    "autore": "Gymshark",
+    "licenza": "CC BY 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Chris_Bumstead_on_Gymshark.jpg",
+    "file": "File:Chris Bumstead on Gymshark.jpg"
+   }
+  ],
+  "mini": "bumstead-mini.webp",
+  "frasi": [
+   {
+    "en": "If you're not improving, you're falling behind.",
+    "it": "Se non stai migliorando, stai restando indietro.",
+    "fonte": "The Barbell, «Chris Bumstead Motivational Quotes», 29 ottobre 2024"
+   },
+   {
+    "en": "It happens in early mornings, painful workouts, long cardio sessions, and hungry nights.",
+    "it": "Succede nelle mattine presto, negli allenamenti che fanno male, nelle lunghe sedute di cardio e nelle notti affamate.",
+    "fonte": "The Barbell, «Chris Bumstead Motivational Quotes», 29 ottobre 2024"
+   },
+   {
+    "en": "It's about having no quit.",
+    "it": "Si tratta di non mollare mai.",
+    "fonte": "The Barbell, «Chris Bumstead Motivational Quotes», 29 ottobre 2024"
+   }
+  ]
+ },
+ {
+  "id": "warren",
+  "nome": "Branch Warren",
+  "titoli": "2 volte Arnold Classic (2011, 2012)",
+  "foto": [
+   {
+    "f": "warren-1.webp",
+    "autore": "Bbpics",
+    "licenza": "CC BY-SA 3.0",
+    "pagina": "https://commons.wikimedia.org/wiki/File:Branch_Warren_%26_John_Quinlan.jpg",
+    "file": "File:Branch Warren & John Quinlan.jpg"
+   }
+  ],
+  "mini": "warren-mini.webp",
+  "frasi": [
+   {
+    "en": "Don't cut corners or take the easy way out, it will end up biting you in the ass. Put in the work, stay focused, and be damn proud of what you have accomplished.",
+    "it": "Non tagliare la strada e non prendere la via facile: alla fine ti morde il sedere. Fai il lavoro, resta concentrato, e sii maledettamente fiero di quello che hai ottenuto.",
+    "fonte": "Greatest Physiques, scheda di Branch Warren"
+   },
+   {
+    "en": "Work hard in silence and let your success do all the talking.",
+    "it": "Lavora duro in silenzio e lascia parlare il tuo successo.",
+    "fonte": "Greatest Physiques, scheda di Branch Warren"
+   }
+  ]
+ },
+ {
+  "id": "oliva",
+  "nome": "Sergio Oliva",
+  "titoli": "3 volte Mr. Olympia (1967-1969), «The Myth»",
+  "foto": [],
+  "mini": null,
+  "frasi": [
+   {
+    "en": "Nobody made me, only my God and my heart and the fact I worked so hard.",
+    "it": "Nessuno mi ha fatto: solo il mio Dio, il mio cuore e il fatto che ho lavorato così duro.",
+    "fonte": "Greatest Physiques, scheda di Sergio Oliva"
+   },
+   {
+    "en": "People say I just pump the weights. Well, I don't know about that, but you take a look at my arms and tell me what I do doesn't work.",
+    "it": "La gente dice che io pompo e basta. Non so, ma guardami le braccia e dimmi se quello che faccio non funziona.",
+    "fonte": "Greatest Physiques, scheda di Sergio Oliva"
+   }
+  ]
+ },
+ {
+  "id": "zane",
+  "nome": "Frank Zane",
+  "titoli": "3 volte Mr. Olympia (1977-1979)",
+  "foto": [],
+  "mini": null,
+  "frasi": [
+   {
+    "en": "Numbers are an abstraction, especially to muscles. Your body doesn't know the absolute weight of what you lift; it only recognizes how heavy it feels. The secret is to make lighter weights feel heavy.",
+    "it": "I numeri sono un'astrazione, soprattutto per i muscoli. Il corpo non sa quanto pesa davvero quello che sollevi: sente solo quanto gli sembra pesante. Il segreto è far sembrare pesanti i pesi leggeri.",
+    "fonte": "Greatest Physiques, scheda di Frank Zane"
+   },
+   {
+    "en": "Train in a sensible way. It's NOT going to happen overnight. Don't try to get in shape in one day, or one week, or even a month.",
+    "it": "Allenati con giudizio. NON succederà dall'oggi al domani. Non provare a metterti in forma in un giorno, in una settimana e nemmeno in un mese.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "A lot of guys have better genes, but if you work hard and consistently, you can outperform them.",
+    "it": "Tanti hanno una genetica migliore, ma se lavori duro e con costanza puoi batterli.",
+    "fonte": "Greatest Physiques, scheda di Frank Zane"
+   }
+  ]
+ },
+ {
+  "id": "rhoden",
+  "nome": "Shawn Rhoden",
+  "titoli": "Mr. Olympia 2018",
+  "foto": [],
+  "mini": null,
+  "frasi": [
+   {
+    "en": "You have to put on fat in order to put some size on.",
+    "it": "Devi mettere un po' di grasso per mettere massa.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "Don't ever stop believing in yourself. Don't ever give up, never stop fighting. Fight until there is no more fight.",
+    "it": "Non smettere mai di credere in te stesso. Non arrenderti mai, non smettere mai di lottare. Lotta finché non c'è più niente da lottare.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   }
+  ]
+ },
+ {
+  "id": "bannout",
+  "nome": "Samir Bannout",
+  "titoli": "Mr. Olympia 1983, «il Leone del Libano»",
+  "foto": [],
+  "mini": null,
+  "frasi": [
+   {
+    "en": "If you want to do something, you do it from the heart. If you do it from the heart, you will succeed.",
+    "it": "Se vuoi fare una cosa, la fai col cuore. Se la fai col cuore, ce la farai.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   },
+   {
+    "en": "As long as you eat five proper meals per day and you recover from training, and you don't overtrain, I think everything will fall into place.",
+    "it": "Se fai cinque pasti come si deve al giorno, recuperi dall'allenamento e non esageri, credo che tutto vada al suo posto.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   }
+  ]
+ },
+ {
+  "id": "dickerson",
+  "nome": "Chris Dickerson",
+  "titoli": "Mr. Olympia 1982",
+  "foto": [],
+  "mini": null,
+  "frasi": [
+   {
+    "en": "If I were to do a bicep curl and two other people were to do a bicep curl, our arms are going to come out looking unique according to our genetics, not exactly the same.",
+    "it": "Se io e altre due persone facciamo lo stesso curl, le nostre braccia verranno diverse, ognuna secondo la sua genetica.",
+    "fonte": "Fitness Volt, «The Most Awesome Quotes From Every Mr. Olympia Champion»"
+   }
+  ]
+ },
+ {
+  "id": "priest",
+  "nome": "Lee Priest",
+  "titoli": "«The Blonde Myth», australiano",
+  "foto": [],
+  "mini": null,
+  "frasi": [
+   {
+    "en": "Never give your body a chance to adapt.",
+    "it": "Non dare mai al tuo corpo il tempo di abituarsi.",
+    "fonte": "Greatest Physiques, scheda di Lee Priest"
+   },
+   {
+    "en": "Wait until you are intermediate or advanced before super-setting. Build mass, with straight sets first.",
+    "it": "Aspetta di essere a un livello intermedio o avanzato prima di fare le superserie. Prima costruisci massa, con le serie normali.",
+    "fonte": "Greatest Physiques, scheda di Lee Priest"
+   }
+  ]
  }
 ]

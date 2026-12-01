@@ -369,3 +369,11 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
   .barra i, .onda span { transition: none; }
   .microfono.ascolta, .nuova { animation: none; }
 }
+
+/* la galleria del campione: le sue foto, una alla volta, scorrendo col dito (01/12/2026) */
+.galleria { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; margin: 6px 0 4px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.galleria::-webkit-scrollbar { display: none; }
+.galleria-foto { flex: 0 0 100%; aspect-ratio: 9 / 10; border-radius: 16px; background: var(--carta-2) center 22% / cover no-repeat; scroll-snap-align: center; }
+.galleria-conto { text-align: center; font-size: 13px; color: var(--testo-2); margin: 2px 0 8px; min-height: 1em; }
+.miniature button.senza-foto { background: linear-gradient(160deg, #3a1a10, #120b09); display: grid; place-items: center; }
+.miniature button.senza-foto b { font-family: var(--titolo); font-size: 34px; color: #ff9a52; font-weight: 400; }
