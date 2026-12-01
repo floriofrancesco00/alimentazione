@@ -198,6 +198,9 @@ body.con-foto .campione-frase { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0
 .voce .stima { font-size: 11px; font-weight: 700; color: var(--testo-2); border: 1px solid var(--filo); border-radius: 6px; padding: 0 4px; margin-left: 4px; vertical-align: 1px; }
 .voce .forse { color: var(--carb); font-weight: 600; }
 .avviso { font-size: 14px; color: var(--carb); margin-top: 6px; }
+/* le parole che non ha capito accanto agli alimenti (01/12/2026): si toccano per insegnarle o ignorarle */
+.ignote { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 6px; font-size: 13px; color: var(--testo-2); }
+.ignote button { border: 1px dashed var(--carb); background: none; color: var(--carb); border-radius: 999px; padding: 5px 11px; font-size: 14px; font-weight: 600; min-height: 32px; }
 .riga-tasti { display: flex; gap: 10px; margin-top: 12px; }
 .salva-riga { margin: 4px 0 6px; }
 /* mentre scrive (tastiera aperta) la barra in basso si toglie di mezzo */
@@ -269,6 +272,7 @@ body.scrive .schede { display: none; }
 .scelte-piccole button { border: 0; background: var(--riempi); border-radius: 9px; padding: 6px 10px; font-size: 13px; font-weight: 600; min-height: 32px; }
 .scelte-piccole button[aria-pressed="true"] { background: var(--testo); color: var(--fondo); }
 .grafico { position: relative; height: 220px; margin: 6px -4px 4px; }
+.grafico.basso { height: 170px; }
 .grafico svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .grafico text { font-size: 12px; fill: var(--testo-2); }
 .stat { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }

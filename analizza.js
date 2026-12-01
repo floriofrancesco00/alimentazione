@@ -57,8 +57,13 @@
     // «che dovrebbero essere», marchi e gusti («Myprotein», «impact», «gusto tropical»)
     'primo prima secondo seconda mangio mangero mangeremo berro bevo beviamo sto stavo invece diversa diverso diverse ' +
     'diversi vari varie vario varia tra cui dovrebbe dovrebbero essere sara saranno quindi meta tardi durante dopo ' +
-    'myprotein impact impasto tropical bovino bovina suino tipo circa almeno ogni inoltre infine dunque ci sono stamani'
+    'myprotein impact impasto tropical bovino bovina suino tipo circa almeno ogni inoltre infine dunque ci sono stamani ' +
+    'avro avra andato andata andati mangiare bere fatto fare ne piu meno sera letto dormire uscito usciti ristorante bar ' +
+    'pizzeria trattoria fuori'
   ).split(' '));
+  // le parole che lui ha detto di ignorare sempre (stato.ignora), oltre a quelle vuote di partenza
+  let IGNORA = new Set();
+  const vuota = p => VUOTE.has(p) || IGNORA.has(p);
   const CASA = new Set(['mamma', 'madre', 'nonna', 'casa', 'casalingo', 'casalinga', 'papa', 'padre', 'zia']);
 
   // ------------------------------------------------------------------ numeri
@@ -88,7 +93,8 @@
     if (/^\d+(\.\d+)?$/.test(p)) return parseFloat(p);
     if (p === 'mezzo' || p === 'mezza') return 0.5;
     if (p === 'paio') return 2;
-    if (p === 'qualche') return 3;
+    const STIME = { decina: 10, dozzina: 12, quindicina: 15, ventina: 20, trentina: 30, quarantina: 40, cinquantina: 50, centinaio: 100 };
+    if (p in STIME) return STIME[p];
     if (p === 'quarto') return 0.25;
     return numeroParola(p);
   }
@@ -149,6 +155,7 @@
     [/\bdopo ?cena\b/, 'spuntino'],
     [/\bdurante (la |l |il )?(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\b(meta pomeriggio|nel pomeriggio|di pomeriggio|pomeriggio)\b/, 'spuntino'],
+    [/\bprima di (dormire|andare a letto|andare a dormire)\b/, 'spuntino'],
     [/\bcolazion[ei]\b/, 'colazione'], [/\bbrunch\b/, 'pranzo'], [/\bpranz[oi]\b/, 'pranzo'],
     [/\b(cen[ae]|cenato)\b/, 'cena'], [/\b(spuntin[oi]|merend[ae]|snack|aperitivo)\b/, 'spuntino']
   ];
@@ -158,7 +165,7 @@
   let CIBI = [], PER_ID = {}, INDICE = new Map(), SINGOLE = new Map(), FRASI_SEP = [], MAX_LUNG = 1;
   let PORZ_MIE = {};   // { 'pasta': 120, 'pasta|piatto': 120 }: le porzioni corrette a mano
   // la chiave di un nome: le radici delle parole che contano, in fila
-  const chiave = t => norm(t).split(' ').filter(p => p && !VUOTE.has(p) && !SEPARATORI.has(p)).map(rad);
+  const chiave = t => norm(t).split(' ').filter(p => p && !vuota(p) && !SEPARATORI.has(p)).map(rad);
 
   function carica(cibi, extra) {
     extra = extra || {};
@@ -166,6 +173,7 @@
     PER_ID = {};
     INDICE = new Map(); SINGOLE = new Map(); FRASI_SEP = []; MAX_LUNG = 1;
     PORZ_MIE = Object.assign({}, extra.porzioni || {});
+    IGNORA = new Set((extra.ignora || []).map(w => norm(w)));
     const metti = (testo, c, debole, imparato) => {
       const k = chiave(testo);
       if (!k.length) return;
@@ -298,7 +306,15 @@
     for (let k = 0; k < pezzi.length; k++) {
       const pz = pezzi[k];
       const trovate = leggiPezzo(pz.parole, avvisi);
-      if (!trovate.length) continue;
+      if (!trovate.length) {
+        const ultima = voci[voci.length - 1];
+        const q = soloQuantita(pz.parole);
+        if (q && ultima && !ultima.sconosciuto && ['porzione', 'pezzi'].includes(ultima.come) && PER_ID[ultima.cibo]) {
+          const pasto = ultima.pasto;
+          Object.assign(ultima, misura(PER_ID[ultima.cibo], q.num, q.unita, q.misura, ultima.testo), { pasto });
+        }
+        continue;
+      }
       for (const v of trovate) v.pasto = pz.pasto || pastoUnico || (pastiTrovati.length ? pastiTrovati[0].pasto : null);
       // «pizza con la bufala», «panino con la bresaola»: dopo «con» il primo alimento decide
       const prima = voci[voci.length - 1];
@@ -309,8 +325,13 @@
           const pasto = prima.pasto;
           Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto, paroleNome: 'panino' });
         } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || (cp.cat === 'piatti' && !/^insalata/.test(cp.id)))) {
-          scalaPiatti([prima].concat(trovate));   // «… con 120 g di pasta» misura il piatto
-          continue;   // condimenti della pizza o del piatto: già dentro
+          const ingredienti = new Set((cp.ric || []).map(([id]) => id));
+          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat) ||
+            ((cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
+          if (trovate.every(dentro)) {
+            scalaPiatti([prima].concat(trovate));   // «… con 120 g di pasta» misura il piatto
+            continue;   // condimenti della pizza o del piatto: già dentro
+          }
         }
       }
       voci.push(...trovate);
@@ -324,6 +345,12 @@
         }
       }
     }
+    for (let i = 0; i < voci.length; i++) {
+      const v = voci[i];
+      if (v.sconosciuto || v.come !== 'porzione') continue;
+      if (voci.slice(i + 1).some(w => w.cibo === v.cibo && w.come !== 'porzione' && w.pasto === v.pasto)) v.via = true;
+    }
+    for (let i = voci.length - 1; i >= 0; i--) if (voci[i].via) voci.splice(i, 1);
     const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
     return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, avvisi, testo };
   }
@@ -355,6 +382,23 @@
     return voci.filter(v => !v.via);
   }
 
+  // Un pezzo senza alimenti: c'è almeno una quantità? (numero, unità o misura)
+  function soloQuantita(parole) {
+    let num = null, unita = null, mis = 1, trovato = false;
+    for (let i = 0; i < parole.length; i++) {
+      const p = parole[i].p;
+      if (['un', 'una', 'uno'].includes(p) && parole[i + 1] && numero(parole[i + 1].p) !== null && !['un', 'una', 'uno'].includes(parole[i + 1].p)) continue;
+      const n = numero(p);
+      if (n !== null && num === null) { num = n; trovato = true; continue; }
+      const u = unitaDi(p);
+      if (u && !unita && !SIGLE.has(p)) { unita = u; trovato = true; continue; }
+      if (p in MISURE) { mis *= MISURE[p]; trovato = true; }
+    }
+    if (!trovato || (num === null && !unita && mis === 1)) return null;
+    if (num === 1 && !unita && mis === 1) return null;   // «una» da sola non dice niente
+    return { num, unita, misura: mis };
+  }
+
   // Un pezzo di frase: trova gli alimenti (i nomi più lunghi prima) e dà a ciascuno la sua quantità.
   function leggiPezzo(parole, avvisi) {
     const n = parole.length;
@@ -364,7 +408,7 @@
     parole.forEach((w, i) => { if (w.incollata) { cibiTrovati.push({ c: w.incollata, da: i, a: i + 1, nomeParole: w.p }); usate[i] = true; } });
     // 2. nomi esatti, dal più lungo: si confrontano solo le parole che contano, saltando quelle vuote
     const utili = [];   // indici delle parole che contano
-    parole.forEach((w, i) => { if (!w.incollata && !VUOTE.has(w.p) && !(w.p in MISURE && !SINGOLE.has(w.r))) utili.push(i); });
+    parole.forEach((w, i) => { if (!w.incollata && !vuota(w.p) && !(w.p in MISURE && !SINGOLE.has(w.r))) utili.push(i); });
     for (let lung = Math.min(MAX_LUNG, utili.length); lung >= 1; lung--) {
       for (let s = 0; s + lung <= utili.length; s++) {
         const idx = utili.slice(s, s + lung);
@@ -388,7 +432,7 @@
     const ignote = [];
     for (const i of restanti) {
       const w = parole[i];
-      if (VUOTE.has(w.p) || numero(w.p) !== null || unitaDi(w.p) || w.p in MISURE || COTTO.test(w.p) || CRUDO.test(w.p)) continue;
+      if (vuota(w.p) || numero(w.p) !== null || unitaDi(w.p) || w.p in MISURE || COTTO.test(w.p) || CRUDO.test(w.p)) continue;
       if (/^\d/.test(w.p)) continue;
       ignote.push(i);
     }
@@ -411,8 +455,12 @@
       }
     }
     const veri = scelti.filter(x => !x.diventaUnita);
+    if (veri.length) {
+      const nonCapite = ignote.filter(i => !usate[i] && parole[i].p.length >= 3).map(i => parole[i].p);
+      if (nonCapite.length) avvisi.push({ ignote: nonCapite });
+    }
     if (!veri.length) {
-      const parlate = parole.filter(w => !VUOTE.has(w.p) && numero(w.p) === null && !unitaDi(w.p) && !(w.p in MISURE)).map(w => w.p);
+      const parlate = parole.filter(w => !vuota(w.p) && numero(w.p) === null && !unitaDi(w.p) && !(w.p in MISURE)).map(w => w.p);
       if (!parlate.length) return [];
       return [{ sconosciuto: true, testo: parole.map(w => w.p).join(' '), parole: parlate.join(' '), g: 0, k: 0, p: 0, c: 0, gr: 0, fib: 0 }];
     }
@@ -423,13 +471,15 @@
       const w = parole[i];
       const unitaCibo = scelti.find(x => x.diventaUnita && x.da === i);
       const num = numero(w.p);
-      if (['un', 'una', 'uno'].includes(w.p) && parole[i + 1] && /^mezz[oa]$/.test(parole[i + 1].p)) continue;
+      if (['un', 'una', 'uno'].includes(w.p) && parole[i + 1] && (/^mezz[oa]$/.test(parole[i + 1].p) || (numero(parole[i + 1].p) !== null && !['un', 'una', 'uno'].includes(parole[i + 1].p)))) continue;
+      // «qualche patatina», «qualche mandorla»: poco, metà della porzione
+      if (w.p === 'qualche') { gruppi.push({ da: i, a: i + 1, num: null, unita: null, misura: 0.5 }); continue; }
       if (num !== null && !(w.p === 'un' || w.p === 'una' || w.p === 'uno') || ['un', 'una', 'uno'].includes(w.p)) {
         const g = { da: i, num: num, unita: null, misura: 1 };
         // «un po' di»
         if (['un', 'una', 'uno'].includes(w.p) && parole[i + 1] && parole[i + 1].p === 'po') { g.num = null; g.misura = 0.5; g.unPo = true; i++; }
         let j = i + 1;
-        while (j < n && (VUOTE.has(parole[j].p) && !['un', 'una', 'uno'].includes(parole[j].p))) j++;
+        while (j < n && (vuota(parole[j].p) && !['un', 'una', 'uno'].includes(parole[j].p))) j++;
         const unitaAlimento = j < n ? (scelti.find(x => x.diventaUnita && x.da === j) || {}).diventaUnita : null;
         if (j < n && (!usate[j] || unitaAlimento)) {
           const u = unitaAlimento || unitaDi(parole[j].p);

@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-1457';
-  const NOVITA = '29 campioni con più foto da scorrere e nuove frasi';
+  const VERSIONE = '2026.12.01-1546';
+  const NOVITA = 'Parole non capite da toccare, prodotti col codice a barre, calorie di 14 giorni';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -63,7 +63,7 @@
   //          storico: [{ dal, kcal, proteine }], profilo: { testo, campi }, cibiMiei, imparati, porzioni }
   function statoVuoto() {
     return { schema: 1, voci: [], pesi: {}, obiettivo: { kcal: null, proteine: null, ritmo: 0.5, inizio: null }, storico: [],
-      profilo: { testo: '', campi: {} }, cibiMiei: [], imparati: [], porzioni: {} };
+      profilo: { testo: '', campi: {} }, cibiMiei: [], imparati: [], porzioni: {}, ignora: [] };
   }
   function leggi(k, vuoto) {
     try { const t = localStorage.getItem(k); return t ? JSON.parse(t) : vuoto; } catch (e) { return vuoto; }
@@ -77,7 +77,7 @@
     catch (e) { memoriaPiena = true; mostraToast('Memoria del telefono piena: non ho salvato. Esporta i dati dal menù'); return false; }
   }
   function scriviPref() { try { localStorage.setItem(CHIAVE_PREF, JSON.stringify(pref)); } catch (e) { /* le preferenze non sono vitali */ } }
-  function ricaricaInterprete() { A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni }); }
+  function ricaricaInterprete() { A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni, ignora: stato.ignora || [] }); }
   ricaricaInterprete();
 
   const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -247,7 +247,8 @@
     const r = A.analizza(vero);
     // le correzioni fatte a mano nell'anteprima restano se la frase non cambia gli alimenti
     const prima = anteprima;
-    anteprima = { voci: r.voci, pasto: r.pasto, giorno: r.giorno, testo, solita: vero !== testo ? vero : null };
+    const ignote = [...new Set((r.avvisi || []).flatMap(a => a.ignote || []))];
+    anteprima = { voci: r.voci, pasto: r.pasto, giorno: r.giorno, testo, solita: vero !== testo ? vero : null, ignote };
     if (prima && prima.voci.length === r.voci.length) {
       r.voci.forEach((v, i) => { const p = prima.voci[i]; if (p && p.toccata && p.origine === (v.cibo || v.parole)) anteprima.voci[i] = p; });
     }
@@ -279,6 +280,14 @@
     const avv = $('anteprimaAvviso');
     avv.hidden = !ignote && voci.length;
     avv.textContent = !voci.length ? 'Non ho trovato alimenti in questa frase.' : ignote ? (ignote === 1 ? 'Una parte non la conosco: toccala, o salvo il resto.' : ignote + ' parti non le conosco: toccale, o salvo il resto.') : '';
+    // parole che non ha capito, accanto agli alimenti trovati: prima sparivano in silenzio (le olive del 01/12/2026)
+    const ig = $('anteprimaIgnote');
+    ig.textContent = '';
+    ig.hidden = !(anteprima.ignote && anteprima.ignote.length);
+    if (!ig.hidden) {
+      ig.appendChild(el('span', '', 'Non ho capito:'));
+      for (const w of anteprima.ignote) ig.appendChild(tasto('', '«' + w + '» ?', () => parolaIgnota(w)));
+    }
     $('salva').disabled = !voci.some(v => !v.sconosciuto);
     $('salva').textContent = 'Salva' + (voci.some(v => !v.sconosciuto) ? ' · ' + n0(t.k) + ' kcal' : '');
   }
@@ -559,6 +568,169 @@
     }));
   }
 
+  // ================================================================ prodotti confezionati: Open Food Facts (01/12/2026)
+  // La banca dati libera dei prodotti col codice a barre (licenza ODbL: «© Open Food Facts contributors»). Serve la rete.
+  // Cerca per nome (search.openfoodfacts.org) o dal codice a barre di una foto; i valori per 100 g vengono dalla scheda
+  // del prodotto. Il prodotto scelto diventa uno dei suoi alimenti (stato.cibiMiei), col nome come sinonimo: la volta
+  // dopo «30 g di gocciole» lo trova da solo, anche senza rete.
+  const OFF_CERCA = 'https://search.openfoodfacts.org/search';
+  const OFF_PRODOTTO = 'https://world.openfoodfacts.org/api/v2/product/';
+  const pulisciMarca = b => String(Array.isArray(b) ? b[0] || '' : b || '').split(',')[0].replace(/^[a-z]{2}:/, '').trim();
+  async function offCerca(q) {
+    const u = OFF_CERCA + '?' + new URLSearchParams({ q, page_size: '20', fields: 'code,product_name,product_name_it,brands,quantity' });
+    const r = await fetch(u);
+    if (!r.ok) throw new Error('Open Food Facts risponde ' + r.status);
+    const d = await r.json();
+    return (d.hits || []).filter(p => p.code && (p.product_name_it || p.product_name));
+  }
+  async function offProdotto(code) {
+    const r = await fetch(OFF_PRODOTTO + encodeURIComponent(code) + '?fields=code,product_name,product_name_it,brands,nutriments,serving_quantity,quantity');
+    if (!r.ok) throw new Error(r.status === 404 ? 'prodotto non trovato' : 'Open Food Facts risponde ' + r.status);
+    const d = await r.json();
+    if (!d.product) throw new Error('prodotto non trovato');
+    return d.product;
+  }
+  // un prodotto di Open Food Facts → un suo alimento (o quello che c'era già con lo stesso codice)
+  function prodottoInCibo(p) {
+    const id = 'off_' + p.code;
+    const gia = stato.cibiMiei.find(c => c.id === id);
+    if (gia) return gia;
+    const nu = p.nutriments || {};
+    const num = k => { const v = parseFloat(nu[k]); return isFinite(v) ? v : null; };
+    let k = num('energy-kcal_100g');
+    if (k === null && num('energy_100g') !== null) k = num('energy_100g') / 4.184;   // a volte c'è solo in kJ
+    if (k === null) throw new Error('il prodotto non ha i valori nutrizionali');
+    const nome = (p.product_name_it || p.product_name || 'Prodotto').trim();
+    // il nome per la frase, senza pesi e numeri («Gocciole classiche pav 500 gr» → «gocciole classiche pav»)
+    const parlato = nome.toLowerCase().replace(/\d+([.,]\d+)?\s*(g|gr|kg|ml|cl|l|x)?\b/g, ' ').replace(/[^a-zàèéìòù' ]/g, ' ').replace(/\s+/g, ' ').trim() || 'prodotto ' + p.code;
+    const marca = pulisciMarca(p.brands);
+    const porz = parseFloat(p.serving_quantity);
+    const c = { id, n: nome + (marca && !nome.toLowerCase().includes(marca.toLowerCase()) ? ' (' + marca + ')' : ''), cat: 'miei',
+      k: Math.round(k), p: num('proteins_100g') || 0, c: num('carbohydrates_100g') || 0, g: num('fat_100g') || 0, fib: num('fiber_100g') || 0,
+      d: porz > 0 && porz < 2000 ? porz : 100, s: [parlato].concat(marca ? [(marca.toLowerCase() + ' ' + parlato)] : []),
+      f: 'Open Food Facts ' + p.code, mio: true, codice: p.code };
+    if (porz > 0 && porz < 2000) c.u = { pezzo: porz, porzione: porz };
+    stato.cibiMiei.push(c);
+    scrivi(); ricaricaInterprete();
+    return c;
+  }
+  // il codice a barre da una foto: BarcodeDetector del telefono, se no la stessa cosa in WebAssembly (si scarica una volta)
+  // (il lettore del telefono a volte c'è ma non funziona, «service unavailable»: allora si passa a quello di riserva)
+  const FORMATI = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+  let lettoreRiserva = null;
+  async function leggiCodice(file) {
+    const img = await createImageBitmap(file);
+    let trovati = null;
+    if (window.BarcodeDetector) {
+      try { trovati = await new window.BarcodeDetector({ formats: FORMATI }).detect(img); } catch (e) { trovati = null; }
+    }
+    if (!trovati || !trovati.length) {
+      if (!lettoreRiserva) lettoreRiserva = import('https://cdn.jsdelivr.net/npm/barcode-detector@2.3.1/pure/+esm')   // «pure»: il suo lettore, mai quello del sistema
+       .then(m => m.BarcodeDetector)
+        .catch(e => { lettoreRiserva = null; throw new Error(navigator.onLine === false ? 'serve la rete la prima volta' : 'il lettore non si scarica, riprova'); });
+      trovati = await new (await lettoreRiserva)({ formats: FORMATI }).detect(img);
+    }
+    if (!trovati.length) throw new Error('non vedo nessun codice a barre: rifai la foto più vicina e dritta');
+    return trovati[0].rawValue;
+  }
+  // il tasto della foto: un campo file che sull'iPhone apre direttamente la fotocamera
+  function tastoFotoCodice(alProdotto) {
+    const campo = el('input');
+    campo.type = 'file'; campo.accept = 'image/*'; campo.setAttribute('capture', 'environment'); campo.hidden = true; campo.id = 'fotoCodice';
+    campo.addEventListener('change', async () => {
+      const f = campo.files && campo.files[0];
+      campo.value = '';
+      if (!f) return;
+      mostraToast('Leggo il codice…', null, null, 15000);
+      try {
+        const codice = await leggiCodice(f);
+        mostraToast('Codice ' + codice + ': cerco il prodotto…', null, null, 15000);
+        const c = prodottoInCibo(await offProdotto(codice));
+        alProdotto(c);
+      } catch (e) { mostraToast('Codice a barre: ' + (e && e.message ? e.message : 'non riuscito'), null, null, 6000); }
+    });
+    const b = tasto('azione', '', () => campo.click());
+    b.append(el('span', 'ic', '📷'), el('span', 'tx', 'Fotografa il codice a barre'));
+    b.lastChild.appendChild(el('small', '', 'Prodotto confezionato: i valori dell’etichetta da Open Food Facts'));
+    return [campo, b];
+  }
+  function apriRicercaProdotti(q, alProdotto) {
+    apriFoglio('Prodotti confezionati', corpo => {
+      corpo.appendChild(el('p', 'nota', 'Da Open Food Facts, la banca dati libera dei prodotti. Serve la rete.'));
+      const campo = el('input', 'cerca');
+      campo.type = 'search'; campo.value = q || ''; campo.placeholder = 'Gocciole, Fage, Rio Mare…';
+      campo.setAttribute('autocomplete', 'off'); campo.setAttribute('autocorrect', 'off');
+      corpo.appendChild(campo);
+      const ul = el('ul', 'risultati');
+      corpo.appendChild(ul);
+      let giro = 0;
+      const cerca = async () => {
+        const qq = campo.value.trim();
+        if (qq.length < 2) return;
+        const mio = ++giro;
+        ul.textContent = '';
+        ul.appendChild(el('li', 'nota', 'Cerco…'));
+        try {
+          const lista = await offCerca(qq);
+          if (mio !== giro) return;
+          ul.textContent = '';
+          if (!lista.length) ul.appendChild(el('li', 'nota', 'Nessun prodotto con questo nome.'));
+          for (const p of lista) {
+            const li = el('li');
+            li.appendChild(el('span', '', p.product_name_it || p.product_name));
+            li.appendChild(el('small', '', [pulisciMarca(p.brands), p.quantity].filter(Boolean).join(' · ')));
+            li.addEventListener('click', async () => {
+              li.appendChild(el('small', '', 'Prendo i valori…'));
+              try { alProdotto(prodottoInCibo(await offProdotto(p.code))); }
+              catch (e) { mostraToast('Questo prodotto: ' + e.message, null, null, 5000); }
+            });
+            ul.appendChild(li);
+          }
+        } catch (e) {
+          if (mio !== giro) return;
+          ul.textContent = '';
+          ul.appendChild(el('li', 'nota', navigator.onLine === false ? 'Senza rete Open Food Facts non si raggiunge.' : 'Open Food Facts non risponde: riprova tra poco.'));
+        }
+      };
+      let attesa = null;
+      campo.addEventListener('input', () => { clearTimeout(attesa); attesa = setTimeout(cerca, 450); });
+      campo.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(attesa); cerca(); } });
+      const g = el('div', 'elenco-azioni');
+      g.append(...tastoFotoCodice(alProdotto));
+      corpo.appendChild(g);
+      corpo.appendChild(el('p', 'nota', 'Dati © Open Food Facts contributors, licenza ODbL.'));
+      if (q) cerca();
+    });
+  }
+  // dal menù: un prodotto dritto nella frase («30 g di Gocciole»), da salvare come il resto
+  function prodottoNellaFrase(c) {
+    chiudiFoglio();
+    const pezzo = Math.round(c.d) + ' g di ' + c.s[0];
+    campoFrase.value = (campoFrase.value.trim() ? campoFrase.value.trim().replace(/[,.\s]+$/, '') + ', ' : '') + pezzo;
+    rileggi();
+    window.scrollTo(0, 0);
+    mostraToast('Aggiunto: ' + c.n + ' (' + n0(c.k) + ' kcal/100 g). Correggi i grammi se serve');
+  }
+
+  // una parola non capita: è un alimento (lo si sceglie e lo impara) o no (la ignora sempre)
+  function parolaIgnota(w) {
+    apriFoglio('«' + w + '»', corpo => {
+      corpo.appendChild(el('p', 'nota', 'Nella frase c’era questa parola e non l’ho capita.'));
+      const g = el('div', 'elenco-azioni');
+      const b1 = tasto('azione', '', () => scegliAlimento(w, c => { impara(w, c.id); chiudiFoglio(); rileggi(); mostraToast('Imparato: «' + w + '» = ' + c.n); },
+        () => nuovoAlimento(w, c => { impara(w, c.id); chiudiFoglio(); rileggi(); mostraToast('Aggiunto: ' + c.n); })));
+      b1.append(el('span', 'ic', '🍽️'), el('span', 'tx', 'È un alimento: dimmi quale'));
+      const b2 = tasto('azione', '', () => {
+        stato.ignora = (stato.ignora || []).filter(x => x !== w).concat(w);
+        scrivi(); ricaricaInterprete(); chiudiFoglio(); rileggi();
+        mostraToast('Da ora «' + w + '» la ignoro');
+      });
+      b2.append(el('span', 'ic', '🙈'), el('span', 'tx', 'Non è un alimento: ignorala sempre'));
+      g.append(b1, b2);
+      corpo.appendChild(g);
+    });
+  }
+
   function scegliAlimento(testoIniziale, alScegliere, alNuovo) {
     apriFoglio('Quale alimento?', corpo => {
       const campo = el('input', 'cerca');
@@ -588,6 +760,11 @@
       campo.addEventListener('input', disegna);
       disegna();
       const g = el('div', 'elenco-azioni');
+      const bo = tasto('azione', '', () => apriRicercaProdotti(campo.value.trim(), c => alScegliere(c)));
+      bo.append(el('span', 'ic', '🛒'), el('span', 'tx', 'Cerca nei prodotti confezionati'), el('small', '', ''));
+      bo.lastChild.textContent = 'Open Food Facts: marca e valori dell’etichetta';
+      g.appendChild(bo);
+      g.append(...tastoFotoCodice(c => alScegliere(c)));
       const b = tasto('azione', '', () => nuovoAlimento(campo.value, alNuovo || (c => { alScegliere(c); })));
       b.append(el('span', 'ic', '➕'), el('span', 'tx', 'Nuovo alimento'), el('small', '', ''));
       b.lastChild.textContent = 'Con i valori dell\'etichetta, per 100 g';
@@ -736,6 +913,7 @@
       }
       casella('Pesate', String(t.length), 'dal ' + dataCorta(t[0].d));
     }
+    disegnaCalorie();
     disegnaRicalcolo();
     const ul = $('listaPesi');
     ul.textContent = '';
@@ -794,6 +972,44 @@
     s.innerHTML = h;
   }
   if (window.ResizeObserver) new ResizeObserver(() => { if (schedaAttiva === 'Peso') disegnaGrafico(); }).observe($('graficoPeso'));
+
+  // le calorie degli ultimi 14 giorni (01/12/2026): una colonna per giorno, la linea dell'obiettivo, le medie della settimana
+  function disegnaCalorie() {
+    const s = $('graficoKcal'), st = $('statKcal');
+    const giorni = [];
+    for (let i = 13; i >= 0; i--) { const d = piu(oggi(), -i); giorni.push({ d, t: totali(vociDel(d)) }); }
+    const ob = stato.obiettivo.kcal || 0, obP = stato.obiettivo.proteine || 0;
+    const W = s.clientWidth, H = s.clientHeight;
+    if (W >= 120 && H >= 60) {   // mentre la scheda si apre o si chiude è larga pochi pixel: si aspetta
+      const L = 34, R = 6, T = 10, B = 22;
+      const mx = Math.max(ob * 1.15, ...giorni.map(g => g.t.k), 1000);
+      const passo = (W - L - R) / giorni.length;
+      const Y = v => T + (H - T - B) * (1 - v / mx);
+      const css = n => getComputedStyle(document.body).getPropertyValue(n).trim();
+      let h = '';
+      for (const v of [1000, 2000, 3000, 4000].filter(v => v < mx)) h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="' + css('--filo') + '"/><text x="' + (L - 5) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + (v / 1000) + 'k</text>';
+      giorni.forEach((g, i) => {
+        if (!g.t.k) return;
+        const x = L + i * passo + passo * 0.18, w = passo * 0.64, y = Y(g.t.k);
+        const vicino = ob && Math.abs(g.t.k - ob) <= 150;
+        h += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (Y(0) - y).toFixed(1) + '" rx="3" fill="' + (vicino ? css('--ok') : css('--kcal')) + '" opacity="' + (g.d === oggi() ? 0.55 : 0.95) + '"/>';
+      });
+      if (ob) h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(ob).toFixed(1) + '" y2="' + Y(ob).toFixed(1) + '" stroke="' + css('--testo') + '" stroke-dasharray="5 4" opacity="0.7"/>';
+      [0, 7, 13].forEach(i => { h += '<text x="' + (L + i * passo + passo / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="middle">' + dataCorta(giorni[i].d) + '</text>'; });
+      s.innerHTML = h;
+    }
+    st.textContent = '';
+    $('notaKcal').textContent = ob ? 'Verde: entro 150 kcal dall’obiettivo (' + n0(ob) + ', la linea tratteggiata). Oggi è più chiaro: è ancora aperto.' : '';
+    const casella = (titolo, valore, nota, cls) => { const d = el('div'); d.appendChild(el('small', '', titolo)); d.appendChild(el('b', cls || '', valore)); if (nota) d.appendChild(el('em', '', nota)); st.appendChild(d); };
+    const sett = giorni.slice(6, 13).filter(g => g.t.k >= 1200);   // gli ultimi 7 giorni finiti (oggi è a metà)
+    if (!sett.length) { st.appendChild(el('p', 'nota', 'Qui le medie della settimana, appena ci sono giorni completi.')); return; }
+    const mk = sett.reduce((a, g) => a + g.t.k, 0) / sett.length, mp = sett.reduce((a, g) => a + g.t.p, 0) / sett.length;
+    casella('Media 7 giorni', n0(mk) + ' kcal', ob ? (mk >= ob ? '+' : '−') + n0(Math.abs(mk - ob)) + ' sull\u2019obiettivo' : sett.length + ' giorni', ob && Math.abs(mk - ob) <= 150 ? 'bene' : '');
+    casella('Proteine', n0(mp) + ' g', obP ? 'obiettivo ' + obP + ' g' : 'media 7 giorni', obP && mp >= obP * 0.95 ? 'bene' : 'male');
+    if (ob) casella('Giorni a segno', sett.filter(g => Math.abs(g.t.k - ob) <= 150).length + ' su ' + sett.length, 'entro 150 kcal');
+    casella('Giorni segnati', String(giorni.filter(g => g.t.k > 0).length) + ' su 14', 'contano quelli da 1.200 kcal');
+  }
+  if (window.ResizeObserver) new ResizeObserver(() => { if (schedaAttiva === 'Peso') disegnaCalorie(); }).observe($('graficoKcal'));
 
   function disegnaRicalcolo() {
     const box = $('ricalcolo');
@@ -872,6 +1088,16 @@
       ul2.appendChild(li);
     });
     imp.appendChild(ul2);
+    imp.appendChild(el('div', 'sottotitolo', 'Parole ignorate'));
+    const ul4 = el('ul', 'lista-semplice');
+    if (!(stato.ignora || []).length) ul4.appendChild(el('li', 'nota', 'Le parole che gli dici di ignorare (marche, posti, modi di dire).'));
+    (stato.ignora || []).forEach((w, i) => {
+      const li = el('li');
+      li.appendChild(el('span', '', '«' + w + '»'));
+      li.appendChild(tasto('', '✕', () => { stato.ignora.splice(i, 1); scrivi(); ricaricaInterprete(); disegnaProfilo(); }));
+      ul4.appendChild(li);
+    });
+    imp.appendChild(ul4);
     imp.appendChild(el('div', 'sottotitolo', 'I tuoi alimenti'));
     const ul3 = el('ul', 'lista-semplice');
     if (!stato.cibiMiei.length) ul3.appendChild(el('li', 'nota', 'Gli alimenti che aggiungi tu, con i valori dell\'etichetta.'));
@@ -1036,6 +1262,7 @@
       const g = el('div', 'elenco-azioni');
       const voce = (ic, testo, nota, fn) => { const b = tasto('azione', '', fn); b.append(el('span', 'ic', ic)); const tx = el('span', 'tx', testo); if (nota) tx.appendChild(el('small', '', nota)); b.appendChild(tx); g.appendChild(b); return b; };
       voce('🤖', 'Copia per Claude', 'Peso, calorie e ultimi 14 giorni', apriCopiaClaude);
+      voce('🛒', 'Prodotto confezionato', 'Per nome o col codice a barre (Open Food Facts)', () => apriRicercaProdotti('', prodottoNellaFrase));
       voce('🎨', 'Stile', document.documentElement.dataset.stile === 'classico' ? 'Classico' : 'Brace', apriStile);
       voce('🔊', 'Suoni', !S ? 'Non disponibili' : (pref.siglaAccesa === false ? 'Sigla spenta' : 'Sigla: ' + (S.SIGLE.find(s => s.id === suonoSigla()) || {}).nome), apriSuoni);
       voce('💪', 'Foto e campioni', { giorno: 'Il campione del giorno', caso: 'A caso', nessuna: 'Nessuna foto' }[modoFoto()], apriFoto);
@@ -1076,6 +1303,7 @@
       corpo.appendChild(el('p', '', n + ' alimenti. ' + usda + ' con i valori del Dipartimento dell\'Agricoltura americano (USDA FoodData Central, SR Legacy, pubblico dominio), per 100 g di parte mangiabile.'));
       corpo.appendChild(el('p', '', 'Quelli segnati «stima» sono prodotti italiani che l\'USDA non ha (prosciutto crudo, mozzarella, fette biscottate, panettone…), con i valori tipici delle etichette, e i piatti di casa, calcolati dagli ingredienti di una porzione.'));
       corpo.appendChild(el('p', '', 'I carboidrati sono senza fibra, come sulle etichette europee.'));
+      corpo.appendChild(el('p', '', 'Prodotti confezionati: dati © Open Food Facts contributors, licenza ODbL (openfoodfacts.org).'));
       corpo.appendChild(el('p', 'nota', 'Carattere «Anton» di Vernon Adams, licenza SIL Open Font License 1.1.'));
       if (CREDITI_SUONI) {
         corpo.appendChild(el('div', 'sottotitolo', 'Suoni'));

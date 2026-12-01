@@ -67,6 +67,7 @@
         <button id="salva" class="tasto-primario" type="button">Salva</button>
       </div>
       <p id="anteprimaAvviso" class="avviso" hidden></p>
+      <div id="anteprimaIgnote" class="ignote" hidden></div>
       <ul id="anteprimaVoci" class="voci"></ul>
     </div>
   </section>
@@ -105,6 +106,12 @@
     <div class="titolo-riga"><h2 class="titolo-sez">Andamento</h2><div id="periodoPeso" class="scelte-piccole"></div></div>
     <div class="grafico"><svg id="graficoPeso" role="img" aria-label="Peso giorno per giorno e media"></svg></div>
     <div id="statPeso" class="stat"></div>
+  </section>
+  <section class="carta">
+    <h2 class="titolo-sez">Calorie degli ultimi 14 giorni</h2>
+    <div class="grafico basso"><svg id="graficoKcal" role="img" aria-label="Calorie giorno per giorno con la linea dell'obiettivo"></svg></div>
+    <p id="notaKcal" class="nota"></p>
+    <div id="statKcal" class="stat"></div>
   </section>
   <section id="ricalcolo" class="carta ricalcolo"></section>
   <section class="carta">
