@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.01-2031';
-  const NOVITA = 'Capisce le ricette dette: «mezza torta salata fatta con una scamorza, 3 uova, 230 g di pasta sfoglia…» conta metà di ogni ingrediente (anche «3 fette su 8», «un quarto», «ne ho mangiate 2»), e la parte si cambia con un tocco. Pasta sfoglia, scamorza e bietole come alimenti veri; gelato ai vari gusti. Le frasi già salvate si sistemano da «Da sistemare». Fibra nel riepilogo. Riassunto della settimana da condividere.';
+  const VERSIONE = '2026.12.01-2046';
+  const NOVITA = 'Legge la tua frase della cena così com’è: «mezza torta salata composta da tre fette di una torta salata fatta con…» e «Quindi fai metà di tutto questo». «Una coppa di gelato alla crema» senza parole avanzate. Nuovo: 🗑 accanto a ogni pasto per cancellarlo tutto (con Annulla).';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -613,12 +613,34 @@
       const testa = el('div', 'pasto-testa');
       testa.appendChild(el('h3', '', NOMI_PASTI[p]));
       testa.appendChild(el('span', '', n0(totali(qui).k) + ' kcal'));
+      // cancellare tutto il pasto in un colpo (01/12/2026: la cena segnata tre volte, sbagliata e sovrapposta)
+      const via = tasto('tasto-icona piccolo', '🗑', () => cancellaPasto(p, qui));
+      via.setAttribute('aria-label', 'Cancella ' + NOMI_PASTI[p].toLowerCase());
+      testa.appendChild(via);
       carta.appendChild(testa);
       const ul = el('ul', 'voci');
       for (const v of qui) ul.appendChild(rigaVoce(v, () => modificaVoce(v), recenti.has(v.id)));
       carta.appendChild(ul);
       box.appendChild(carta);
     }
+  }
+
+  function cancellaPasto(p, qui) {
+    const nome = NOMI_PASTI[p].toLowerCase();
+    apriFoglio('Cancellare ' + nome + '?', corpo => {
+      corpo.appendChild(el('p', '', 'Tolgo ' + (qui.length === 1 ? 'la voce' : 'tutte le ' + qui.length + ' voci') + ' di ' + nome + ' di ' + nomeGiorno(giornoVisto).toLowerCase() + ' (' + n0(totali(qui).k) + ' kcal). Poi la riscrivi giusta.'));
+      const r = el('div', 'riga-tasti');
+      r.appendChild(tasto('tasto-secondario', 'Lascia', chiudiFoglio));
+      r.appendChild(tasto('tasto-pericolo', 'Cancella ' + nome, () => {
+        const prima = stato.voci.slice();
+        const ids = new Set(qui.map(v => v.id));
+        stato.voci = stato.voci.filter(v => !ids.has(v.id));
+        if (!scrivi()) { stato.voci = prima; return; }
+        chiudiFoglio(); disegnaOggi(); suonaGesto('elimina');
+        mostraToast('Cancellata ' + nome, 'Annulla', () => { stato.voci = prima; scrivi(); disegnaOggi(); }, 10000);
+      }));
+      corpo.appendChild(r);
+    });
   }
 
   // ================================================================ la frase e l'anteprima

@@ -59,7 +59,10 @@
     'diversi vari varie vario varia tra cui dovrebbe dovrebbero essere sara saranno quindi meta tardi durante dopo ' +
     'myprotein impact impasto tropical bovino bovina suino tipo circa almeno ogni inoltre infine dunque ci sono stamani ' +
     'avro avra andato andata andati mangiare bere fatto fare ne piu meno sera letto dormire uscito usciti ristorante bar ' +
-    'pizzeria trattoria fuori'
+    'pizzeria trattoria fuori ' +
+    // 01/12/2026 sera: «quindi fai metà di tutto questo», «composta da»
+    'fai fa fate calcola calcolare conta contare considera considerare metti mettere segna segnare dividi dividere tutto ' +
+    'tutti questo questa quello quella composta composto composte'
   ).split(' '));
   // le parole che lui ha detto di ignorare sempre (stato.ignora), oltre a quelle vuote di partenza
   let IGNORA = new Set();
@@ -110,7 +113,7 @@
     dose: null, manciata: 30, piatto: null, piattino: null, porzione: null, ciotola: null, scodella: null, panino: null,
     spicchio: 5, noce: 10, pizzico: 1, lattina: 330, bottiglia: 500, bottiglietta: 500, brick: 200, filo: 5, giro: 5, goccio: 10,
     mestolo: 80, confezione: null, pacchetto: null, busta: null, bustina: 5, sacchetto: null, cestino: 125, vaschetta: 125,
-    quadratino: 5, quadretto: 5, riga: 20, tavoletta: 100, pallina: 60, gusto: 60, cono: null, coppetta: null, grappolo: 150,
+    quadratino: 5, quadretto: 5, riga: 20, tavoletta: 100, pallina: 60, gusto: 60, cono: null, coppetta: null, coppa: null, grappolo: 150,
     acino: 5, mazzo: 250, gambo: 40, filetto: null, trancio: null, braciola: null, panetto: null, nido: 25, calice: 150,
     pinta: 500, boccale: 500, shot: 40, cubetto: 10, scaglie: 10, spolverata: 5, contorno: null, monoporzione: 25,
     rosetta: 60, michetta: 60, ciabatta: 90, biscotto: null, caramella: 4, cioccolatino: 12, barretta: null, unita: null,
@@ -124,7 +127,7 @@
     bottiglie: 'bottiglia', bottigliette: 'bottiglietta', mestoli: 'mestolo', confezioni: 'confezione', pacchetti: 'pacchetto',
     buste: 'busta', bustine: 'bustina', sacchetti: 'sacchetto', cestini: 'cestino', vaschette: 'vaschetta',
     quadratini: 'quadratino', quadretti: 'quadretto', righe: 'riga', tavolette: 'tavoletta', palline: 'pallina',
-    gusti: 'gusto', coni: 'cono', coppette: 'coppetta', grappoli: 'grappolo', acini: 'acino', mazzi: 'mazzo', gambi: 'gambo',
+    gusti: 'gusto', coni: 'cono', coppette: 'coppetta', coppe: 'coppa', grappoli: 'grappolo', acini: 'acino', mazzi: 'mazzo', gambi: 'gambo',
     filetti: 'filetto', tranci: 'trancio', braciole: 'braciola', panetti: 'panetto', nidi: 'nido', calici: 'calice',
     pinte: 'pinta', boccali: 'boccale', cubetti: 'cubetto', rosette: 'rosetta', michette: 'michetta', ciabatte: 'ciabatta',
     biscotti: 'biscotto', caramelle: 'caramella', cioccolatini: 'cioccolatino', barrette: 'barretta', scoops: 'scoop',
@@ -397,7 +400,7 @@
   const FINE_PARTE = new Set(['.', ';', 'poi', 'dopo', 'infine', 'inoltre', 'colazione', 'pranzo', 'cena', 'spuntino', 'merenda']);
   const FRAZ = { terzo: 1 / 3, quarto: 0.25, quinto: 0.2, sesto: 1 / 6, ottavo: 0.125, terzi: 1 / 3, quarti: 0.25, quinti: 0.2, sesti: 1 / 6, ottavi: 0.125 };
   const FETTE = /^(fett[ae]|pezz[oi]|spicchi?|tranci|trancio|porzion[ei]|quadrat[oi]|quadrott[oi])$/;
-  const PAROLE_PIATTO = new Set(['torta', 'teglia', 'quella', 'essa', 'tutta', 'intera']);
+  const PAROLE_PIATTO = new Set(['torta', 'teglia', 'quella', 'essa', 'tutta', 'intera', 'tutto', 'tutti']);
   function frazioneA(toks, i) {
     const a = toks[i], b = toks[i + 1] || '';
     let r = null;
@@ -408,7 +411,8 @@
     else if (FETTE.test(b) && toks[i - 1] !== 'in' && (numero(a) !== null && numero(a) >= 1 && numero(a) <= 40)) {
       // «2 fette di pane» non è la torta
       const dopo = toks[i + 2];
-      if ((dopo === 'di' || dopo === 'del' || dopo === 'della') && !(piattoA(toks, i + 3) || PAROLE_PIATTO.has(toks[i + 3]))) return null;
+      const art = ['una', 'un', 'la', 'quella'].includes(toks[i + 3]) ? 1 : 0;
+      if ((dopo === 'di' || dopo === 'del' || dopo === 'della') && !(piattoA(toks, i + 3 + art) || PAROLE_PIATTO.has(toks[i + 3 + art]))) return null;
       r = { fette: numero(a), fine: i + 2 };
       if (toks[i + 2] === 'su' && numero(toks[i + 3] || '') !== null) { r.tot = numero(toks[i + 3]); r.fine = i + 4; if (FETTE.test(toks[r.fine] || '')) r.fine++; }
     }
@@ -416,10 +420,13 @@
     // «mezza torta», «metà della torta», «un quarto di teglia»: il nome del piatto fa parte della frazione
     let j = r.fine;
     if (['di', 'della', 'del', 'dello', 'la', 'il'].includes(toks[j])) j++;
-    if (toks[j] === 'la') j++;
+    if (['la', 'una', 'un'].includes(toks[j])) j++;
     const lp = piattoA(toks, j);
     if (lp) { r.fine = j + lp; r.piatto = true; }
-    else if (PAROLE_PIATTO.has(toks[j])) { r.fine = j + 1; r.piatto = true; }
+    else if (PAROLE_PIATTO.has(toks[j])) {
+      r.fine = j + 1; r.piatto = true;
+      if (['questo', 'quello', 'cio', 'quanto'].includes(toks[r.fine])) r.fine++;   // «metà di tutto questo»
+    }
     return r;
   }
   function estraiRicette(t, ricette, quote) {
@@ -436,7 +443,11 @@
         if (VERBO_RICETTA.test(w)) {
           let k = j + 1;
           while (k < j + 4 && toks[k] && !PREP_RICETTA.has(toks[k]) && !FINE_PARTE.has(toks[k]) && toks[k] !== ',') k++;
-          if (PREP_RICETTA.has(toks[k])) { inizio = k + 1; break; }
+          if (PREP_RICETTA.has(toks[k])) {
+            const fr = frazioneA(toks, k + 1);
+            if ((fr && (fr.fette !== undefined || fr.piatto)) || piattoA(toks, k + 1) || piattoA(toks, k + 2)) break;
+            inizio = k + 1; break;
+          }
         }
         if (w === 'con' && toks[j + 1] === 'dentro') { inizio = j + 2; break; }
         if (/^ingredient[ei]$/.test(w)) { inizio = j + 1; break; }
@@ -462,6 +473,7 @@
         if (fr && fr.fine <= i + lp) { trovate.unshift(fr); da = k; }
       }
       for (let k = fine; k < Math.min(toks.length, fine + 16); k++) {
+        if (toks[k] === '.' && ['quindi', 'cioe', 'ovvero', 'insomma', 'pero', 'ma', 'e', 'di', 'ne', 'praticamente', 'fai', 'conta', 'calcola', 'considera'].includes(toks[k + 1])) continue;
         if (FINE_PARTE.has(toks[k])) break;
         const fr = frazioneA(toks, k);
         if (fr) { trovate.push(fr); a = fr.fine; k = fr.fine - 1; continue; }
