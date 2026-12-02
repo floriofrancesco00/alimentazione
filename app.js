@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.02-0028';
-  const NOVITA = 'Obiettivo di fibra tuo (Profilo → Obiettivi, o «fibra:» nel profilo); senza, 14 g ogni 1.000 kcal fino a 38 g. Il profilo legge anche carboidrati, grassi e fibra.';
+  const VERSIONE = '2026.12.02-0102';
+  const NOVITA = 'Pasta sfoglia coi valori dei rotoli italiani (390 kcal/100 g, prima 551): la cena di ieri compare in «Da sistemare» per rileggerla. Correggendo i grammi c’è «Solo stavolta», per non cambiare la tua porzione (il risotto avanzato). Mezza porzione corretta a mano ora impara la porzione intera giusta.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -936,14 +936,28 @@
 
   // ================================================================ correggere una voce (anteprima o già salvata)
   // impara la porzione: se aveva usato una porzione o un'unità e lui cambia i grammi, la prossima volta usa i suoi
+  // l'ultima porzione imparata, per «Solo stavolta» (02/12/2026: il risotto avanzato era meno di mezza porzione,
+  // ma non per questo la sua porzione di risotto è più piccola)
+  let ultimaImparata = null;
+  function toastImparata(frase, prefisso) {
+    const u = ultimaImparata;
+    mostraToast((prefisso ? prefisso + ' · ' : '') + 'Imparato: ' + frase, 'Solo stavolta', () => {
+      if (!u) return;
+      if (u.prima === undefined) delete stato.porzioni[u.chiave]; else stato.porzioni[u.chiave] = u.prima;
+      scrivi(); ricaricaInterprete();
+      mostraToast('Va bene: corretta solo questa volta');
+    }, 8000);
+  }
   function imparaPorzione(v, grammi) {
     if (!v.cibo || !(grammi > 0)) return null;
+    if (v.quota && v.quota !== 1) return null;   // una parte di una ricetta non dice niente sulla porzione
     const mis = v.misura || 1;
     let chiaveP = null, valore = null, frase = '';
-    if (v.come === 'porzione') { chiaveP = v.cibo; valore = grammi / mis; frase = 'la tua porzione di ' + v.nome.toLowerCase(); }
+    if (v.come === 'porzione') { chiaveP = v.cibo; valore = grammi / mis / (v.n || 1); frase = 'la tua porzione di ' + v.nome.toLowerCase(); }
     else if (v.come === 'pezzi') { chiaveP = v.cibo + '|pezzo'; valore = grammi / mis / (v.n || 1); frase = 'un pezzo di ' + v.nome.toLowerCase(); }
     else if (v.unita && !['peso', 'grammi', 'ricetta'].includes(v.come)) { chiaveP = v.cibo + '|' + v.unita; valore = grammi / mis / (v.n || 1); frase = '«' + v.unita + '» di ' + v.nome.toLowerCase(); }
     if (!chiaveP) return null;
+    ultimaImparata = { chiave: chiaveP, prima: stato.porzioni[chiaveP] };
     stato.porzioni[chiaveP] = Math.round(valore);
     ricaricaInterprete();
     return frase + ' = ' + n0(valore) + ' g';
@@ -1003,7 +1017,7 @@
         const imparata = Math.abs(g - v.g) >= 1 ? imparaPorzione(v, g) : null;
         anteprima.voci[i] = nuovo;
         chiudiFoglio(); disegnaAnteprima();
-        if (imparata) mostraToast('Imparato: ' + imparata);
+        if (imparata) toastImparata(imparata);
       }, corpoX => {
         const g = el('div', 'elenco-azioni');
         const b1 = tasto('azione', '', () => scegliAlimento(v.paroleNome || v.nome, c => {
@@ -1033,7 +1047,7 @@
         scrivi(); chiudiFoglio(); disegnaOggi();
         const ap = appenaPresi(primaT, totali(vociDel(v.d)), obiettiviDel(v.d));
         if (ap.quali.length) { festa(ap); suonaGesto('obiettivo'); }
-        mostraToast(fraseFesta(ap) || (imparata ? 'Imparato: ' + imparata : 'Corretto'));
+        if (imparata) toastImparata(imparata, fraseFesta(ap)); else mostraToast(fraseFesta(ap) || 'Corretto');
       }, corpoX => {
         corpoX.appendChild(el('div', 'sottotitolo', 'Pasto'));
         const s = el('div', 'scelte');
