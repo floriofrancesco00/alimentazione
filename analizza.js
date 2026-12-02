@@ -24,6 +24,7 @@
       .replace(/(\d)\s*%/g, '$1 ')
       .replace(/(\d)([a-z])/g, '$1 $2')         // «200g» → «200 g»
       .replace(/([a-z])(\d)/g, '$1 $2')
+      .replace(/(\D):/g, '$1 , ')              // «sushi: 6 nigiri…»: i due punti chiudono un titolo (non «13:30»)
       .replace(/[^a-z0-9.,;+\s]/g, ' ')
       .replace(/\.(?!\d)/g, ' . ')
       .replace(/([,;+])/g, ' $1 ')
@@ -444,6 +445,11 @@
     // «mi sono fatto un frullato con latte, banana e avena»: il frullato è il bicchiere, contano gli ingredienti
     for (let i = voci.length - 1; i >= 0; i--) {
       if (voci[i].sconosciuto && /^(frullat[oi]|shake|frappe|smoothie|beverone|bibitone|pappone|bowl|ciotola)$/.test(voci[i].parole) && voci.some(v => !v.sconosciuto)) voci.splice(i, 1);
+    }
+    // «sushi: 6 nigiri, 8 uramaki»: se ci sono i pezzi uno per uno, il sushi generico era il titolo (02/12/2026)
+    const PEZZI_SUSHI = /^(nigiri|nigiri_tonno|nigiri_gambero|uramaki|uramaki_fritto|hosomaki|temaki|gunkan|sashimi|onigiri)$/;
+    if (voci.some(v => PEZZI_SUSHI.test(v.cibo))) {
+      for (let i = voci.length - 1; i >= 0; i--) if (voci[i].cibo === 'sushi' && voci[i].come === 'porzione') voci.splice(i, 1);
     }
     const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
     return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, giornoDetto, avvisi, testo, saltati,

@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.02-1935';
-  const NOVITA = 'L’interprete capisce più piatti e corregge pasti e quantità detti a metà frase';
+  const VERSIONE = '2026.12.02-1957';
+  const NOVITA = 'Tanti piatti nuovi (gricia, cacio e pepe, sushi pezzo per pezzo, piatti veneti, dolci) e Ricomincia da zero chiede tre conferme';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -2126,16 +2126,36 @@
       }
     });
   }
+  // Tre tocchi per cancellare tutto (02/12/2026, sua richiesta, come in Conti): il menù, «Conferma», «Sì, cancella tutto».
+  // Nel terzo foglio al posto di «Conferma» c'è «No, tieni tutto», e il tasto rosso si accende dopo un attimo: un doppio
+  // tocco veloce non arriva fino in fondo.
   function ricominciaDaZero() {
     apriFoglio('Ricomincia da zero', corpo => {
       corpo.appendChild(el('p', '', 'Cancella pasti e pesi. Restano obiettivi, profilo, porzioni, parole imparate e i tuoi alimenti.'));
-      const r = el('div', 'riga-tasti');
-      r.appendChild(tasto('tasto-pericolo', 'Cancella pasti e pesi', () => {
+      const r = el('div', 'riga-tasti colonna');
+      r.appendChild(tasto('tasto-pericolo', 'Conferma', ricominciaSicuro));
+      r.appendChild(tasto('tasto-secondario', 'Annulla', () => chiudiFoglio()));
+      corpo.appendChild(r);
+    });
+  }
+  function ricominciaSicuro() {
+    const nVoci = stato.voci.length, nPesi = Object.keys(stato.pesi).length;
+    const giorni = new Set(stato.voci.map(v => v.d)).size;
+    apriFoglio('Sei davvero sicuro?', corpo => {
+      corpo.appendChild(el('p', 'allarme', '🧨 Stai per cancellare ' + (nVoci === 1 ? '1 voce' : nVoci + ' voci') +
+        (giorni ? ' di ' + (giorni === 1 ? '1 giorno' : giorni + ' giorni') : '') + ' e ' + (nPesi === 1 ? '1 pesata' : nPesi + ' pesate') + '.'));
+      const r = el('div', 'riga-tasti colonna');
+      r.appendChild(tasto('tasto-secondario', 'No, tieni tutto', () => chiudiFoglio()));
+      const si = tasto('tasto-pericolo pieno', 'Sì, cancella tutto', () => {
+        if (si.disabled) return;
         const copiaPrima = { voci: stato.voci, pesi: stato.pesi };
         stato.voci = []; stato.pesi = {};
         scrivi(); chiudiFoglio(); disegnaOggi();
-        mostraToast('Cancellato', 'Annulla', () => { stato.voci = copiaPrima.voci; stato.pesi = copiaPrima.pesi; scrivi(); disegnaOggi(); }, 12000);
-      }));
+        mostraToast('Cancellato tutto', 'Annulla', () => { stato.voci = copiaPrima.voci; stato.pesi = copiaPrima.pesi; scrivi(); disegnaOggi(); }, 12000);
+      });
+      si.disabled = true;
+      setTimeout(() => { si.disabled = false; }, 700);
+      r.appendChild(si);
       corpo.appendChild(r);
     });
   }

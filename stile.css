@@ -470,3 +470,8 @@ textarea.campo-fisso { width: 100%; font-size: 17px; padding: 11px 13px; border-
 .galleria-pallini { display: flex; justify-content: center; gap: 7px; margin: 6px 0 0; }
 .galleria-pallini span { width: 7px; height: 7px; border-radius: 50%; background: var(--testo-2); opacity: .35; }
 .galleria-pallini span.on { opacity: 1; background: var(--testo); }
+/* «Ricomincia da zero» in tre tocchi (02/12/2026): tasti in colonna, l'ultimo rosso pieno e spento per un attimo */
+.riga-tasti.colonna { flex-direction: column; }
+.tasto-pericolo.pieno { background: var(--troppo); color: #fff; border-color: var(--troppo); }
+.tasto-pericolo:disabled { opacity: 0.45; }
+.allarme { font-size: 19px; font-weight: 700; color: var(--troppo); }
