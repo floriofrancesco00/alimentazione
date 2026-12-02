@@ -343,6 +343,30 @@
     "licenza": "CC BY-SA 4.0",
     "pagina": "https://commons.wikimedia.org/wiki/File:13_Maggio_1995_Paolo_Tassetto_con_Tom_Platz,_Mr._Universo.JPG",
     "file": "File:13 Maggio 1995 Paolo Tassetto con Tom Platz, Mr. Universo.JPG"
+   },
+   {
+    "f": "platz-2.webp",
+    "autore": "gmv.com.au (scritta sulla foto)",
+    "licenza": "non libera, data da Francesco",
+    "pagina": "",
+    "file": "locale:platz-squat.jpg",
+    "locale": true
+   },
+   {
+    "f": "platz-3.webp",
+    "autore": "autore sconosciuto (collage di due foto)",
+    "licenza": "non libera, data da Francesco",
+    "pagina": "",
+    "file": "locale:platz-gambe-posa.jpg",
+    "locale": true
+   },
+   {
+    "f": "platz-4.webp",
+    "autore": "Jim Amentler (firma sulla foto)",
+    "licenza": "non libera, data da Francesco",
+    "pagina": "",
+    "file": "locale:platz-completo.jpg",
+    "locale": true
    }
   ],
   "mini": "platz-mini.webp",

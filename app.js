@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.02-1445';
-  const NOVITA = 'Ogni alimento mostra solo il suo pezzo di frase';
+  const VERSIONE = '2026.12.02-1712';
+  const NOVITA = 'Tom Platz ha 4 foto, e la galleria mostra la foto dopo e i pallini';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -2119,7 +2119,7 @@
       }
       if (CAMPIONI) {
         corpo.appendChild(el('div', 'sottotitolo', 'Foto e frasi dei campioni'));
-        corpo.appendChild(el('p', 'nota', 'Foto da Wikimedia Commons, con la loro licenza; frasi da Wikiquote, con la fonte, tradotte in italiano.'));
+        corpo.appendChild(el('p', 'nota', 'Foto da Wikimedia Commons, con la loro licenza (le altre sono foto date da Francesco); frasi da Wikiquote, con la fonte, tradotte in italiano.'));
         const ul = el('ul', 'lista-semplice');
         for (const c of CAMPIONI) for (const f of c.foto || []) ul.appendChild(el('li', '', c.nome + ': foto di ' + f.autore + ' · ' + f.licenza));
         corpo.appendChild(ul);
@@ -2597,7 +2597,7 @@
   function schedaCampione(corpo, c, frasi) {
     const foto = c.foto || [];
     if (foto.length) {
-      const gal = el('div', 'galleria');
+      const gal = el('div', 'galleria' + (foto.length > 1 ? ' piu-foto' : ''));
       for (const f of foto) {
         const d = el('div', 'galleria-foto');
         d.style.backgroundImage = 'url("campioni/' + f.f + '")';
@@ -2608,12 +2608,18 @@
       // sola con licenza libera (le altre sono di fotografi e riviste). Lo si dice, se no sembra una galleria rotta.
       const conto = el('p', 'galleria-conto', foto.length > 1 ? '1 di ' + foto.length + ' · scorri per le altre' : 'L\'unica sua foto con licenza libera');
       const credito = el('p', 'nota', '');
+      // i pallini (02/12/2026): si vede a colpo d'occhio che ci sono altre foto e a quale sei
+      const pallini = el('div', 'galleria-pallini', '');
+      if (foto.length > 1) for (let i = 0; i < foto.length; i++) pallini.appendChild(el('span', i === 0 ? 'on' : '', ''));
       const aggiorna = () => {
-        const n = Math.min(foto.length - 1, Math.max(0, Math.round(gal.scrollLeft / Math.max(1, gal.clientWidth + 10))));
+        const passo = Math.max(1, (gal.firstChild ? gal.firstChild.offsetWidth : gal.clientWidth) + 10);
+        const n = Math.min(foto.length - 1, Math.max(0, Math.round(gal.scrollLeft / passo)));
+        [...pallini.children].forEach((p, i) => p.classList.toggle('on', i === n));
         if (foto.length > 1) conto.textContent = (n + 1) + ' di ' + foto.length + (n === 0 ? ' · scorri per le altre' : '');
-        credito.textContent = 'Foto: ' + foto[n].autore + ' · ' + foto[n].licenza + ' (Wikimedia Commons)';
+        credito.textContent = 'Foto: ' + foto[n].autore + ' · ' + foto[n].licenza + (foto[n].locale ? '' : ' (Wikimedia Commons)');
       };
       gal.addEventListener('scroll', aggiorna, { passive: true });
+      if (foto.length > 1) corpo.appendChild(pallini);
       corpo.appendChild(conto);
       aggiorna();
       corpo.appendChild(el('p', 'nota', c.titoli));

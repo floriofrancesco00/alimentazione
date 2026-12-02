@@ -465,3 +465,8 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
 .ignote .saltati { color: var(--testo); font-weight: 600; margin-right: 6px; }
 /* il fisso di ogni giorno, scritto come una frase (02/12/2026); 17 px: sotto i 16 l'iPhone ingrandisce la pagina */
 textarea.campo-fisso { width: 100%; font-size: 17px; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--filo); background: var(--carta-2); resize: none; margin-bottom: 8px; }
+/* più foto: la prossima sporge, così si vede che si scorre; i pallini dicono dove sei (02/12/2026) */
+.galleria.piu-foto .galleria-foto { flex-basis: 86%; }
+.galleria-pallini { display: flex; justify-content: center; gap: 7px; margin: 6px 0 0; }
+.galleria-pallini span { width: 7px; height: 7px; border-radius: 50%; background: var(--testo-2); opacity: .35; }
+.galleria-pallini span.on { opacity: 1; background: var(--testo); }
