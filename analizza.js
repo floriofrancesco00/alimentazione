@@ -853,6 +853,16 @@
     for (const m of misure) { const x = vicino(m.i); if (x) x.misura = (x.misura || 1) * 1, x.misuraParola = m.p; }
     for (const s of stati) { const x = vicino(s.i); if (x) x.stato = s.cotto; }
 
+    // il pezzo di frase di ogni alimento (02/12/2026): in «250 g di purè di patate 2 mandarini» il purè ha le sue parole
+    // e i mandarini le loro; prima tutte e due le voci mostravano la frase intera. Ognuno va dalla sua quantità (o dal
+    // suo nome) fino a dove comincia il successivo; il primo si tiene anche le parole davanti («ho mangiato…»).
+    const ordinati = veri.slice().sort((a, b) => a.da - b.da);
+    const inizio = x => (x.gruppo && x.gruppo.da < x.da ? x.gruppo.da : x.da);
+    ordinati.forEach((x, k) => {
+      const da = k === 0 ? 0 : inizio(x);
+      const a = k + 1 < ordinati.length ? Math.max(inizio(ordinati[k + 1]), x.a) : n;
+      x.proprio = parole.slice(da, a).map(w => w.p).join(' ');
+    });
     const fuori = [];
     for (const x of veri) {
       let c = x.c;
@@ -879,7 +889,7 @@
         if (c.u && (parolaMisura in c.u || sing in c.u) && !unita) unita = parolaMisura in c.u ? parolaMisura : sing;
         else mis *= MISURE[parolaMisura];
       }
-      const voce = misura(c, num0, unita, mis, parole.map(w => w.p).join(' '), x.nomeParole);
+      const voce = misura(c, num0, unita, mis, x.proprio || parole.map(w => w.p).join(' '), x.nomeParole);
       voce.incerto = !!x.incerto;
       voce.paroleNome = x.nomeParole || '';
       if (x.incerto) voce.sentito = x.nomeParole;
