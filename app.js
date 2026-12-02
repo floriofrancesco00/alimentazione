@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.02-1957';
-  const NOVITA = 'Tanti piatti nuovi (gricia, cacio e pepe, sushi pezzo per pezzo, piatti veneti, dolci) e Ricomincia da zero chiede tre conferme';
+  const VERSIONE = '2026.12.02-2240';
+  const NOVITA = 'Dolci e cioccolatini: gianduiotti, pasticcini di mandorla, Baci, taralli, cartellate e tanti altri; parmigiana, galletto, ciliegine e pomodorini contati giusti';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;

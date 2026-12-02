@@ -32,7 +32,11 @@
   }
   // la radice di una parola: plurali e femminili insieme («banane» = «banana», «pesche» = «pesca»)
   // parole che con la regola generale si confonderebbero: «pesche» (frutta) e «pesce» darebbero tutte e due «pesc»
-  const ECCEZIONI = { pesce: 'pesce_', pesci: 'pesce_' };
+  // 02/12/2026: anche girella (merendina) e girello (manzo), parmigiana e parmigiano, galletto e galletta, ciliegine
+  // (mozzarella) e ciliegini (pomodori)
+  const ECCEZIONI = { pesce: 'pesce_', pesci: 'pesce_', girella: 'girella_', girelle: 'girella_',
+    parmigiana: 'parmigiana_', parmigiane: 'parmigiana_', galletto: 'galletto_', galletti: 'galletto_',
+    ciliegina: 'ciliegina_', ciliegine: 'ciliegina_', ciliegino: 'ciliegino_', ciliegini: 'ciliegino_' };
   function rad(p) {
     if (ECCEZIONI[p]) return ECCEZIONI[p];
     if (p.length < 4 || /^\d/.test(p)) return p;
@@ -465,7 +469,9 @@
   const INNOCUE = new Set(('salato salata salati salate dolce dolci lungo lunga corto ristretto caldo calda caldi calde freddo ' +
     'fredda freddi fredde tiepido tiepida fresco fresca freschi fresche buono buona buoni buone classico classica normale ' +
     'semplice semplici solito solita solita classici artigianale artigianali casereccio casereccia sacco qualche misto mista ' +
-    'misti miste').split(' '));
+    'misti miste pugliese pugliesi siciliano siciliana siciliani siciliane leccese leccesi napoletano napoletana ' +
+    'napoletani napoletane veneziano veneziani veneziane toscano toscana toscani toscane piemontese piemontesi ' +
+    'tipico tipica tipici tipiche confezionato confezionata confezionati confezionate').split(' '));
 
   // ------------------------------------------------------------------ pasti saltati e rimandi (02/12/2026)
   const P_PASTO = '(colazione|pranzo|cena|merenda|spuntino|dopocena)';
