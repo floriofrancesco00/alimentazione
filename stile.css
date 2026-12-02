@@ -462,3 +462,6 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
 .macro-stato.manca-obiettivo { color: var(--kcal); text-decoration: underline; cursor: pointer; }
 .mancano .senza-obiettivi { display: block; color: var(--kcal-scritta); margin-bottom: 6px; }
 .scelte-obiettivi { display: flex; flex-wrap: wrap; gap: 6px; }
+.ignote .saltati { color: var(--testo); font-weight: 600; margin-right: 6px; }
+/* il fisso di ogni giorno, scritto come una frase (02/12/2026); 17 px: sotto i 16 l'iPhone ingrandisce la pagina */
+textarea.campo-fisso { width: 100%; font-size: 17px; padding: 11px 13px; border-radius: 12px; border: 1px solid var(--filo); background: var(--carta-2); resize: none; margin-bottom: 8px; }

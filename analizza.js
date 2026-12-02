@@ -16,7 +16,8 @@
 
   // ------------------------------------------------------------------ testo
   function norm(t) {
-    return String(t || '').toLowerCase()
+    return String(t || '').replace(/pur[èéÈÉ]/gi, 'purea')   // «purè» senza accento sarebbe «pure» (= anche)
+      .toLowerCase()
       .normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/[’'`´‘]/g, ' ')
       .replace(/(\d),(\d)/g, '$1.$2')          // «1,5» è un numero, non una virgola
@@ -62,8 +63,36 @@
     'pizzeria trattoria fuori ' +
     // 01/12/2026 sera: «quindi fai metà di tutto questo», «composta da»
     'fai fa fate calcola calcolare conta contare considera considerare metti mettere segna segnare dividi dividere tutto ' +
-    'tutti questo questa quello quella composta composto composte'
+    'tutti questo questa quello quella composta composto composte ' +
+    // 02/12/2026, «che» e «saltato» non capiti: le parole di contorno di una frase detta, una volta per tutte
+    'che cui chi quale quali quanto quanta quanti quante come quando dove mentre se pero sia nemmeno neanche neppure ' +
+    'nonche ovviamente esattamente probabilmente sinceramente veramente davvero proprio piuttosto abbastanza molto ' +
+    'parecchio parecchi troppo troppa troppi troppe altro altra altri altre stesso stessa stessi stesse ' +
+    'io tu lui lei noi voi loro gli lo le ce ve si ti vi mi ne lo la li le mio mia ' +
+    'cinese giapponese indiano indiana messicano messicana thailandese asporto domicilio ' +
+    'glovo deliveroo justeat naturale frizzante liscia mensa ufficio lavoro palestra scherma treno macchina auto ' +
+    'amici amico amica ragazza fidanzata famiglia nonni zii non so sai preciso precisione esatto esatta sicuro sicura ' +
+    'ho hai ha abbiamo hanno avevo aveva avevamo avrei avremmo ebbi sono sei siamo ero eri eravamo sara sarei saremmo ' +
+    'faccio fai facciamo facevo faceva farei faro fatto fatta presa preso prendero prendo prendevo bevuto bevevo berro ' +
+    'saltato saltata saltati saltate salto saltero skippato skippata ' +
+    'voglio volevo vorrei devo dovevo dovrei posso potevo potrei penso pensavo credevo ricordo ricordavo dimenticato ' +
+    'dimenticata scordato scordata aggiunto aggiunta aggiungi aggiungo aggiungere segna segnato segnata ripeto detto ' +
+    'dico dire provato provata assaggiato assaggiata finito finita finisco iniziato iniziata cominciato cominciata ' +
+    'comprato comprata ordinato ordinata servito servita offerto offerta portato portata ' +
+    'mangiando bevendo mangiamo mangiate mangiava mangiavo mangeremo mangiarlo mangiarla mangiata mangiato ' +
+    'sempre mai spesso ultimamente solito solita soliti solite normalmente generalmente ' +
+    'domani dopodomani settimana scorsa scorso prossima prossimo mezzogiorno mezzanotte ore ora minuti ' +
+    'esempio cosa cose roba fatto sopra sotto vicino lontano dietro davanti accanto fino ' +
+    'grazie ciao allora appunto inoltre poi infine ultimo ultima'
   ).split(' '));
+  // 02/12/2026: una parola che sembra un verbo («saltato», «finito», «dimenticavo») o un avverbio («velocemente») non è
+  // un alimento sconosciuto. Fanno eccezione i piatti che finiscono come i verbi e che la base non ha ancora.
+  const PIATTI_COME_VERBI = new Set(('burrito burritos mojito margarita granita spremuta tagliata grigliata aranciata ' +
+    'limonata affettato affettati brasato bollito fritto fritti fritta panato panata panati panate tonnato gratinato ' +
+    'stufato sformato gelato macinato macinata trito sorbetto frappe frullato frullata centrifugato centrifugata ' +
+    'estratto passata insalata frittata patata crostata cioccolata marmellata piadina tapenade').split(' '));
+  const sembraVerbo = p => p.length >= 6 && !PIATTI_COME_VERBI.has(p) &&
+    /(at[oaie]|ut[oaie]|it[oaie]|ando|endo|are|ere|ire|avo|evo|ivo|avamo|evamo|ivamo|avano|evano|erei|eremo|iamo|mente)$/.test(p);
   // le parole che lui ha detto di ignorare sempre (stato.ignora), oltre a quelle vuote di partenza
   let IGNORA = new Set();
   const vuota = p => VUOTE.has(p) || IGNORA.has(p);
@@ -140,7 +169,8 @@
   const MISURE = { piccolo: 0.7, piccola: 0.7, piccoli: 0.7, piccole: 0.7, piccolino: 0.6, piccolina: 0.6, medio: 1, media: 1,
     medi: 1, medie: 1, normale: 1, grande: 1.3, grandi: 1.3, abbondante: 1.3, abbondanti: 1.3, grosso: 1.3, grossa: 1.3,
     bello: 1.2, scarso: 0.8, scarsa: 0.8, scarsi: 0.8, scarse: 0.8, doppio: 2, doppia: 2, doppi: 2, doppie: 2, triplo: 3,
-    tripla: 3, enorme: 1.6, enormi: 1.6, gigante: 1.6, mini: 0.5, assaggio: 0.3, abbondantissimo: 1.6, abbondantissima: 1.6 };
+    tripla: 3, enorme: 1.6, enormi: 1.6, gigante: 1.6, mini: 0.5, assaggio: 0.3, abbondantissimo: 1.6, abbondantissima: 1.6,
+    poco: 0.5, poca: 0.5, pochino: 0.4, pochina: 0.4 };
 
   // cotto e crudo, se l'alimento ha l'altra versione
   const COTTO = /^(cott[oaie]|less[oaie]|bollit[oaie]|grigliat[oaie]|griglia|ferri|piastra|arrost[oi]|forno|vapore|saltat[oaie]|padella|cucinat[oaie]|scottat[oaie]|stufat[oaie])$/;
@@ -150,6 +180,8 @@
   const SEPARATORI = new Set([',', ';', '+', 'e', 'ed', 'con', 'col', 'coi', 'piu', 'poi', 'insieme', '.', 'accompagnato',
     'accompagnata', 'contorno']);
   const CON = new Set(['con', 'col', 'coi']);
+  // «caffè senza zucchero», «a pranzo niente pasta»: quello che segue non si conta (02/12/2026)
+  const NEGA = new Set(['senza', 'niente', 'nessun', 'nessuna', 'nessuno', 'perche', 'siccome', 'poiche']);
 
   // ------------------------------------------------------------------ pasti e giorno
   const PASTI_FRASI = [
@@ -159,6 +191,7 @@
     [/\bdurante (la |l |il )?(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\b(meta pomeriggio|nel pomeriggio|di pomeriggio|pomeriggio)\b/, 'spuntino'],
     [/\bprima di (dormire|andare a letto|andare a dormire)\b/, 'spuntino'],
+    [/\b(la sera|di sera|in serata|alla sera|nella serata)\b/, 'cena'], [/\b(a mezzogiorno|all ora di pranzo)\b/, 'pranzo'],
     [/\bcolazion[ei]\b/, 'colazione'], [/\bbrunch\b/, 'pranzo'], [/\bpranz[oi]\b/, 'pranzo'],
     [/\b(cen[ae]|cenato)\b/, 'cena'], [/\b(spuntin[oi]|merend[ae]|snack|aperitivo)\b/, 'spuntino']
   ];
@@ -236,13 +269,34 @@
     let t = ' ' + norm(testo) + ' ';
     const avvisi = [];
     // «un etto e mezzo», «due e mezzo»: il mezzo si unisce al numero prima di dividere
-    t = t.replace(/ (un|uno|una|\d+(?:\.\d+)?|due|tre|quattro|cinque) (etti|etto|chili|chilo|kg|litri|litro|l|fette|fetta|bicchieri|bicchiere|cucchiai|cucchiaio|piatti|piatto|pezzi|pezzo|panini|panino|uova|uovo)? ?e mezz[oa] /g,
-      (m, n, u) => ' ' + ((numero(n) || 1) + 0.5) + ' ' + (u || '') + ' ');
+    t = t.replace(/ (un|uno|una|\d+(?:\.\d+)?|due|tre|quattro|cinque) (etti|etto|chili|chilo|kg|litri|litro|l|fette|fetta|bicchieri|bicchiere|cucchiai|cucchiaio|piatti|piatto|pezzi|pezzo|panini|panino|uova|uovo)? ?e mezz[oa](?= )/g,
+      (m, n, u, off, tutto) => {
+        // «un panino e mezza pizza»: dopo «mezza» c'è un altro alimento, quindi non è un panino e mezzo
+        const dopo = tutto.slice(off + m.length).trim().split(' ')[0] || '';
+        if (dopo && dopo !== 'di' && (SINGOLE.has(rad(dopo)) || INDICE.has(rad(dopo)))) return m;
+        return ' ' + ((numero(n) || 1) + 0.5) + ' ' + (u || '');
+      });
 
     // ricette dette (01/12/2026): «mezza torta salata fatta con una scamorza, 3 uova, 230 g di pasta sfoglia…»: gli
     // ingredienti sono della torta intera, e lui ne ha mangiato una parte
     const ricette = [];
     if (!opz.dentroRicetta) t = estraiRicette(t, ricette, opz.quote || {});
+
+    // 02/12/2026, la sua frase «Oggi ho saltato la colazione e per pranzo ho mangiato 268 g di pollo una fetta da 150 g
+    // della torta salata che ho mangiato anche ieri sera»: «saltato» era un alimento sconosciuto, «che» una parola non
+    // capita e «ieri sera» spostava tutto in ieri. Prima di cercare giorno e pasti escono dalla frase:
+    // - i pasti saltati («ho saltato la colazione», «non ho cenato», «a pranzo niente»): si ricordano in `saltati`;
+    // - i rimandi a un altro giorno («che ho mangiato anche ieri sera», «come ieri», «avanzata da ieri», «quella di
+    //   ieri»): dicono di quale torta parla, non quando l'ha mangiata.
+    const saltati = [];
+    if (!opz.dentroRicetta) t = togliSaltati(t, saltati);
+    t = togliRimandi(t);
+    t = t.replace(/ (caffe|espresso|te|the|tisana) amar[oai] /g, ' $1 ');
+    t = t.replace(/ pure di (patate|patata|zucca|carote|piselli) /g, ' purea di $1 ');   // scritto senza accento
+    t = t.replace(new RegExp(' (?:(?:verso|per|tipo|circa|intorno|fino|dopo|prima) )?(?:alle|dalle|ore) ' + ORA_DETTA, 'g'), ' ')
+      .replace(new RegExp(' (?:verso|per|tipo|circa|intorno a|intorno|fino a|dopo|prima de) le ' + ORA_DETTA, 'g'), ' ');   // «caffè amaro» non è l'amaro (il liquore)
+    t = unitaConPeso(t);
+    t = eMezzo(t);
 
     // giorno
     let giorno = 0;
@@ -303,6 +357,7 @@
         continue;
       }
       if (/^§\d$/.test(p)) { pastoOra = PASTI[+p[1]]; chiudi(','); corrente.pasto = pastoOra; continue; }
+      if (NEGA.has(p)) { chiudi(','); corrente.negato = true; continue; }
       if (SEPARATORI.has(p)) {
         // «e» dentro un numero o fra due misure («un etto e mezzo» è già fatto): qui separa sempre
         chiudi(p);
@@ -317,6 +372,7 @@
     const voci = [];
     for (let k = 0; k < pezzi.length; k++) {
       const pz = pezzi[k];
+      if (pz.negato) continue;
       if (pz.ricetta !== undefined) {
         for (const v of ricette[pz.ricetta].voci) { v.pasto = pz.pasto || pastoUnico || (pastiTrovati.length ? pastiTrovati[0].pasto : null); voci.push(v); }
         continue;
@@ -370,9 +426,98 @@
       if (voci.some((w, j) => j !== i && !w.via && !w.ricetta && w.cibo === v.cibo && w.pasto === v.pasto && precisa(w))) v.via = true;
     }
     for (let i = voci.length - 1; i >= 0; i--) if (voci[i].via) voci.splice(i, 1);
+    // «mi sono fatto un frullato con latte, banana e avena»: il frullato è il bicchiere, contano gli ingredienti
+    for (let i = voci.length - 1; i >= 0; i--) {
+      if (voci[i].sconosciuto && /^(frullat[oi]|shake|frappe|smoothie|beverone|bibitone|pappone|bowl|ciotola)$/.test(voci[i].parole) && voci.some(v => !v.sconosciuto)) voci.splice(i, 1);
+    }
     const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
-    return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, giornoDetto, avvisi, testo,
+    return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, giornoDetto, avvisi, testo, saltati,
       ricette: ricette.map(r => ({ nome: r.nome, q: r.q, fette: r.fette, tot: r.tot, assunto: r.assunto, intera: r.intera, n: r.voci.length })) };
+  }
+
+  // un orario detto: «alle 13», «verso le 11 e mezza», «alle due»
+  const ORA_DETTA = '(?:[01]?\\d|2[0-3]|una|due|tre|quattro|cinque|sei|sette|otto|nove|dieci|undici|dodici|tredici|quattordici|' +
+    'quindici|sedici|diciassette|diciotto|diciannove|venti|ventuno|ventidue|ventitre)(?: (?:e mezza|e mezzo|e un quarto|' +
+    'e trenta|e quindici|e quarantacinque|e dieci|e venti|[0-5]\\d))? ';
+  const GUSTO = new Set(['al', 'alla', 'allo', 'all', 'ai', 'alle', 'agli', 'gusto', 'aroma', 'sapore']);
+
+  // ------------------------------------------------------------------ pasti saltati e rimandi (02/12/2026)
+  const P_PASTO = '(colazione|pranzo|cena|merenda|spuntino|dopocena)';
+  const ART = '(?:(?:la|il|l|lo|a|per|di|ne|una|un) )?';
+  const SALTI = [
+    // «ho saltato la colazione», «salto il pranzo», «ho skippato la cena», «colazione saltata»
+    new RegExp(' (?:(?:ho|abbiamo|avevo|ho dovuto|devo|dovro) )?(?:(?:gia|praticamente|proprio|completamente|totalmente) )?(?:saltat[oaie]|salto|saltero|saltare|saltando|skippat[oaie]|skippo|skippare) ' + ART + P_PASTO + ' ', 'g'),
+    // «colazione saltata», «a pranzo niente» (ma «a pranzo niente pasta, solo pollo» no: dopo deve finire il discorso)
+    new RegExp(' ' + ART + P_PASTO + ' (?:l ho |la ho |lo ho |ho )?(?:saltat[oaie]|skippat[oaie]|salta|saltero) ', 'g'),
+    new RegExp(' ' + ART + P_PASTO + ' (?:niente|nulla|digiuno) (?=(?:[,.;+] |e |ed |poi |ma |invece |mentre |$))', 'g'),
+    // «non ho fatto colazione», «non ho cenato», «non ho mangiato niente a pranzo»
+    new RegExp(' non (?:(?:ho|abbiamo|ancora|ho ancora|faccio|faro|mangio|mangero) )*(?:fatto |fare |preso |mangiato |toccato )?' + ART + P_PASTO + ' ', 'g'),
+    new RegExp(' non (?:ho |abbiamo )?(?:ancora )?(?:mangiato|toccato|preso|bevuto) (?:niente|nulla|cibo) ' + ART + P_PASTO + ' ', 'g'),
+    new RegExp(' (?:niente|nessuna|nessun|senza) ' + ART + P_PASTO + ' (?=(?:[,.;+] |e |ed |poi |ma |invece |oggi |stamattina |$))', 'g'),
+    new RegExp(' (?:ho |abbiamo )?(?:digiunato|fatto digiuno) (?:a |per |fino a |fino al )?' + ART + P_PASTO + ' ', 'g'),
+    / non (?:ho |abbiamo )?(?:ancora )?(cenato|pranzato) /g
+  ];
+  const PASTO_DI = { cenato: 'cena', pranzato: 'pranzo', dopocena: 'spuntino', merenda: 'spuntino' };
+  function togliSaltati(t, saltati) {
+    for (const re of SALTI) {
+      t = t.replace(re, (m, p) => {
+        const pasto = PASTO_DI[p] || p;
+        if (!saltati.includes(pasto)) saltati.push(pasto);
+        return ' , ';
+      });
+    }
+    return t;
+  }
+  const P_GIORNO = '(?:l )?(?:altro ?ieri|avantieri|ieri)(?: (?:sera|a cena|a pranzo|mattina|pomeriggio|notte|a colazione))?';
+  const RIMANDI = [
+    // «che ho mangiato anche ieri sera», «che avevo fatto ieri», «come ho fatto ieri», «uguale a ieri»
+    new RegExp(' (?:che|come|quell[aoie] che|quello che|cio che) (?:(?:la|lo|li|le|l|mi|ci|ne|io|mia madre|mamma) )*(?:(?:ho|avevo|abbiamo|avevamo|ha|aveva|e|era|sono|ero) )?(?:(?:gia|anche|pure|sempre) )*(?:\\w+ )?(?:(?:anche|pure|gia) )*' + P_GIORNO + ' ', 'g'),
+    new RegExp(' (?:come|uguale a|uguale di|uguali a|stess[aoie] di|stess[aoie] cosa di|identic[aoie] a|tale e quale a) ' + P_GIORNO + ' ', 'g'),
+    // «avanzata da ieri», «rimasta di ieri», «quella di ieri sera», «la torta di ieri»
+    new RegExp(' (?:(?:avanzat[aoie]|rimast[aoie]|avanzi|quell[aoie]|quello|stess[aoie]) )?(?:da|di|dal|della|dalla|del) ' + P_GIORNO + ' ', 'g')
+  ];
+  function togliRimandi(t) {
+    // senza un altro alimento o un giorno detto prima, «ieri sera la pizza» resta ieri: si tolgono solo i rimandi che
+    // seguono qualcosa (il primo token non può essere un rimando)
+    RIMANDI.forEach((re, i) => { t = t.replace(re, (m, ...r) => (i === 2 && r[r.length - 2] === 0 ? m : ' ')); });
+    return t;
+  }
+
+  // «2 scoop di whey da 30 grammi», «3 fette da 40 g di pane», «2 bicchieri da 200 ml di latte»: l'unità detta col suo
+  // peso diventa il peso totale («60 grammi di whey»). Prima valeva solo il «da 30 grammi»: uno scoop invece di due.
+  const PESO_DETTO = /^(g|gr|grammi|grammo|ml|millilitri|cl)$/;
+  function unitaConPeso(t) {
+    const toks = t.trim().split(' ');
+    for (let i = 0; i < toks.length; i++) {
+      const n = numero(toks[i]);
+      if (n === null || !(n > 0 && n <= 30)) continue;
+      const u = unitaDi(toks[i + 1] || '');
+      if (!u || u in PESO) continue;
+      for (let j = i + 2; j <= i + 7 && j < toks.length; j++) {
+        if (toks[j] === 'da' && numero(toks[j + 1] || '') !== null && PESO_DETTO.test(toks[j + 2] || '')) {
+          const g = Math.round(n * numero(toks[j + 1]) * 10) / 10;
+          toks.splice(i, j + 3 - i, String(g), toks[j + 2], ...toks.slice(i + 2, j));
+          break;
+        }
+        if (SEPARATORI.has(toks[j]) || numero(toks[j]) !== null) break;
+      }
+    }
+    return ' ' + toks.join(' ') + ' ';
+  }
+  // «un avocado e mezzo», «2 banane e mezza»: uno e mezzo di quell'alimento (non «e mezza pizza», che è un'altra cosa)
+  function eMezzo(t) {
+    const toks = t.trim().split(' ');
+    for (let i = 0; i + 3 < toks.length; i++) {
+      const n = numero(toks[i]);
+      if (n === null || n % 1 || !(n >= 1 && n <= 20)) continue;
+      const w = toks[i + 1];
+      if (!w || w.length < 3 || SEPARATORI.has(w) || numero(w) !== null || vuota(w)) continue;
+      if (toks[i + 2] !== 'e' || !/^mezz[oa]$/.test(toks[i + 3])) continue;
+      const dopo = toks[i + 4];
+      if (dopo !== undefined && !SEPARATORI.has(dopo) && !/^(a|per|di|ieri|oggi|stamattina|stasera)$/.test(dopo)) continue;
+      toks.splice(i, 4, String(n + 0.5), w);
+    }
+    return ' ' + toks.join(' ') + ' ';
   }
 
   // ------------------------------------------------------------------ ricette dette
@@ -596,6 +741,7 @@
       const w = parole[i];
       if (vuota(w.p) || numero(w.p) !== null || unitaDi(w.p) || w.p in MISURE || COTTO.test(w.p) || CRUDO.test(w.p)) continue;
       if (/^\d/.test(w.p)) continue;
+      if (sembraVerbo(w.p) && !quasiUguale(w.r)) continue;   // «saltato», «dimenticavo»: non sono cibi
       ignote.push(i);
     }
     if (!scelti.length) {
@@ -616,14 +762,29 @@
         a.diventaUnita = u;
       }
     }
-    const veri = scelti.filter(x => !x.diventaUnita);
+    // 5b. il gusto (02/12/2026): «succo di frutta all'arancia», «yogurt alla fragola», «gelato al cioccolato», «whey al
+    //     cioccolato»: dopo una bevanda, un dolce, un integratore o uno yogurt, «al/alla …» è il gusto, non un alimento
+    //     in più. «pasta al pomodoro»: è il sugo (passata), non pomodori freschi.
+    for (let j = 1; j < scelti.length; j++) {
+      const a = scelti[j - 1], b = scelti[j];
+      if (a.diventaUnita || b.diventaUnita || a.gusto) continue;
+      const tra = parole.slice(a.a, b.da).map(w => w.p);
+      if (!tra.length || !tra.every(p => GUSTO.has(p))) continue;
+      const base = ['bevande', 'integratori', 'dolci'].includes(a.c.cat) || /^(yogurt|skyr|kefir|budino|gelato|latte|porridge|cornetto|merendina)/.test(a.c.id);
+      if (base && !['carne', 'pesce', 'salumi', 'uova'].includes(b.c.cat)) b.gusto = true;
+      else if (/^(pasta|gnocchi|riso|tortellini|couscous|farro|orzo)/.test(a.c.id) && /^pomodor/.test(b.c.id) && PER_ID.passata) b.c = PER_ID.passata;
+    }
+    const veri = scelti.filter(x => !x.diventaUnita && !x.gusto);
     if (veri.length) {
-      const nonCapite = ignote.filter(i => !usate[i] && parole[i].p.length >= 3).map(i => parole[i].p);
+      const nonCapite = ignote.filter(i => !usate[i] && parole[i].p.length >= 4).map(i => parole[i].p);
       if (nonCapite.length) avvisi.push({ ignote: nonCapite });
     }
     if (!veri.length) {
-      const parlate = parole.filter(w => !vuota(w.p) && numero(w.p) === null && !unitaDi(w.p) && !(w.p in MISURE)).map(w => w.p);
+      const parlate = parole.filter(w => !vuota(w.p) && numero(w.p) === null && !unitaDi(w.p) && !(w.p in MISURE) &&
+        !COTTO.test(w.p) && !CRUDO.test(w.p) && !/^\d/.test(w.p)).map(w => w.p);
       if (!parlate.length) return [];
+      // un pezzo fatto solo di verbi e parole corte («ho saltato», «mi sono dimenticato») non è un alimento sconosciuto
+      if (parlate.every(p => p.length < 3 || (sembraVerbo(p) && !quasiUguale(rad(p))))) return [];
       return [{ sconosciuto: true, testo: parole.map(w => w.p).join(' '), parole: parlate.join(' '), g: 0, k: 0, p: 0, c: 0, gr: 0, fib: 0 }];
     }
     // 6. le quantità: gruppi «numero [unità]» o «unità» da sola; ognuno va all'alimento dopo, se no a quello prima
@@ -710,6 +871,7 @@
       }
       // «mezza torta salata», «un quarto di torta»: una parte della torta intera, non di una fetta
       if (!unita && num0 !== null && num0 < 1 && c.u && c.u.torta && /^tort/.test(x.nomeParole || '')) unita = 'torta';
+      if (!unita && num0 !== null && num0 < 1 && c.u && c.u.intero) unita = 'intero';
       const parolaMisura = g.misuraParola || x.misuraParola;
       if (parolaMisura) {
         // «birra media», «patatine grandi»: se l'alimento ha quella misura come unità, è un'unità
@@ -811,7 +973,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 4, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 5, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
