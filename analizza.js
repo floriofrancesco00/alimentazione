@@ -68,6 +68,7 @@
     'che cui chi quale quali quanto quanta quanti quante come quando dove mentre se pero sia nemmeno neanche neppure ' +
     'nonche ovviamente esattamente probabilmente sinceramente veramente davvero proprio piuttosto abbastanza molto ' +
     'parecchio parecchi troppo troppa troppi troppe altro altra altri altre stesso stessa stessi stesse ' +
+    'tanto tanta tanti tante tantissimo tantissima tantissimi tantissime molto molta molti molte parecchia parecchie ' +
     'io tu lui lei noi voi loro gli lo le ce ve si ti vi mi ne lo la li le mio mia ' +
     'cinese giapponese indiano indiana messicano messicana thailandese asporto domicilio ' +
     'glovo deliveroo justeat naturale frizzante liscia mensa ufficio lavoro palestra scherma treno macchina auto ' +
@@ -160,7 +161,8 @@
     filetti: 'filetto', tranci: 'trancio', braciole: 'braciola', panetti: 'panetto', nidi: 'nido', calici: 'calice',
     pinte: 'pinta', boccali: 'boccale', cubetti: 'cubetto', rosette: 'rosetta', michette: 'michetta', ciabatte: 'ciabatta',
     biscotti: 'biscotto', caramelle: 'caramella', cioccolatini: 'cioccolatino', barrette: 'barretta', scoops: 'scoop',
-    capsule: 'capsula', compresse: 'compressa', unita: 'unita', grappolini: 'grappolo', bicchierone: 'bicchiere' };
+    capsule: 'capsula', compresse: 'compressa', unita: 'unita', grappolini: 'grappolo', bicchierone: 'bicchiere',
+    pugno: 'manciata', pugni: 'manciata', pugnetto: 'manciata', pugnata: 'manciata' };
   const unitaDi = p => (p in PESO || p in PORZIONI) ? p : (UNITA_PLURALI[p] || null);
   // «l», «g», «ml»…: unità solo subito dopo un numero («l'olio» non è un litro d'olio)
   const SIGLE = new Set(['g', 'gr', 'grm', 'kg', 'hg', 'ml', 'cl', 'dl', 'l', 'lt']);
@@ -191,7 +193,7 @@
     [/\bdurante (la |l |il )?(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\b(meta pomeriggio|nel pomeriggio|di pomeriggio|pomeriggio)\b/, 'spuntino'],
     [/\bprima di (dormire|andare a letto|andare a dormire)\b/, 'spuntino'],
-    [/\b(la sera|di sera|in serata|alla sera|nella serata)\b/, 'cena'], [/\b(a mezzogiorno|all ora di pranzo)\b/, 'pranzo'],
+    [/\b(la sera|di sera|in serata|alla sera|nella serata|stasera|questa sera|stanotte)\b/, 'cena'], [/\b(a mezzogiorno|all ora di pranzo)\b/, 'pranzo'],
     [/\bcolazion[ei]\b/, 'colazione'], [/\bbrunch\b/, 'pranzo'], [/\bpranz[oi]\b/, 'pranzo'],
     [/\b(cen[ae]|cenato)\b/, 'cena'], [/\b(spuntin[oi]|merend[ae]|snack|aperitivo)\b/, 'spuntino']
   ];
@@ -293,6 +295,11 @@
     t = togliRimandi(t);
     t = t.replace(/ (caffe|espresso|te|the|tisana) amar[oai] /g, ' $1 ');
     t = t.replace(/ pure di (patate|patata|zucca|carote|piselli) /g, ' purea di $1 ');   // scritto senza accento
+    // «120 grammi di pasta, anzi no 150»: vale il numero corretto (02/12/2026)
+    t = t.replace(/ (\d+(?:[.,]\d+)?)((?: [a-z]+){0,4}?) ?,? anzi(?: no)? ?,? (\d+(?:[.,]\d+)?) /g, ' $3$2 ');
+    // «metà del pollo», «la pizza di ieri, metà»: metà è mezzo; «a metà mattina» resta un'ora
+    t = t.replace(/ meta (?!(pomeriggio|mattina|mattinata|giornata|serata|notte|settimana|strada|pasto) )/g, ' mezzo ');
+    t = t.replace(/ omega ?3 /g, ' omegatre ');   // il 3 non è una quantità
     t = t.replace(new RegExp(' (?:(?:verso|per|tipo|circa|intorno|fino|dopo|prima) )?(?:alle|dalle|ore) ' + ORA_DETTA, 'g'), ' ')
       .replace(new RegExp(' (?:verso|per|tipo|circa|intorno a|intorno|fino a|dopo|prima de) le ' + ORA_DETTA, 'g'), ' ');   // «caffè amaro» non è l'amaro (il liquore)
     t = unitaConPeso(t);
@@ -311,7 +318,11 @@
     for (const [re, pasto] of PASTI_FRASI) {
       const g = new RegExp(re.source, 'g');
       let m;
-      while ((m = g.exec(t))) { segni.push({ pos: m.index, fine: m.index + m[0].length, pasto }); }
+      while ((m = g.exec(t))) {
+        // «la palestra di stasera»: «stasera» dice quando, il pasto lo dice la parola prima (02/12/2026)
+        if (/^(stasera|questa sera|stanotte)$/.test(m[0]) && / di $/.test(t.slice(Math.max(0, m.index - 4), m.index))) continue;
+        segni.push({ pos: m.index, fine: m.index + m[0].length, pasto });
+      }
     }
     segni.sort((a, b) => a.pos - b.pos);
     // «prima della palestra» contiene «palestra»: si tiene il segno che comincia prima, senza sovrapposti
@@ -379,7 +390,9 @@
       }
       const trovate = leggiPezzo(pz.parole, avvisi);
       if (!trovate.length) {
-        const ultima = voci[voci.length - 1];
+        let ultima = voci[voci.length - 1];
+        // «gnocchi al ragù, 250 grammi»: la quantità è del primo, non del suo sugo
+        if (ultima && ultima.sugo && voci.length > 1) ultima = voci[voci.length - 2];
         const q = soloQuantita(pz.parole);
         if (q && ultima && !ultima.sconosciuto && ['porzione', 'pezzi'].includes(ultima.come) && PER_ID[ultima.cibo]) {
           const pasto = ultima.pasto;
@@ -399,7 +412,9 @@
         } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || cp.cat === 'piatti')) {
           const ingredienti = new Set((cp.ric || []).map(([id]) => id));
           const insalata = /^insalata/.test(cp.id);
-          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || (!insalata && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
+          // un piatto con la ricetta assorbe solo i suoi ingredienti: «minestrone con parmigiano» (02/12/2026) perdeva il
+          // parmigiano, che nel minestrone non c'è. Senza ricetta (pizza, focaccia, piadina…) vale ancora la regola larga.
+          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || (!insalata && !cp.ric && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
             ((cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
           if (trovate.every(dentro)) {
             scalaPiatti([prima].concat(trovate));   // «… con 120 g di pasta» misura il piatto
@@ -440,6 +455,11 @@
     'quindici|sedici|diciassette|diciotto|diciannove|venti|ventuno|ventidue|ventitre)(?: (?:e mezza|e mezzo|e un quarto|' +
     'e trenta|e quindici|e quarantacinque|e dieci|e venti|[0-5]\\d))? ';
   const GUSTO = new Set(['al', 'alla', 'allo', 'all', 'ai', 'alle', 'agli', 'gusto', 'aroma', 'sapore']);
+  // aggettivi che accompagnano un cibo senza cambiarlo: rimasti fuori da un nome, non sono parole «non capite» (02/12/2026)
+  const INNOCUE = new Set(('salato salata salati salate dolce dolci lungo lunga corto ristretto caldo calda caldi calde freddo ' +
+    'fredda freddi fredde tiepido tiepida fresco fresca freschi fresche buono buona buoni buone classico classica normale ' +
+    'semplice semplici solito solita solita classici artigianale artigianali casereccio casereccia sacco qualche misto mista ' +
+    'misti miste').split(' '));
 
   // ------------------------------------------------------------------ pasti saltati e rimandi (02/12/2026)
   const P_PASTO = '(colazione|pranzo|cena|merenda|spuntino|dopocena)';
@@ -742,6 +762,7 @@
       if (vuota(w.p) || numero(w.p) !== null || unitaDi(w.p) || w.p in MISURE || COTTO.test(w.p) || CRUDO.test(w.p)) continue;
       if (/^\d/.test(w.p)) continue;
       if (sembraVerbo(w.p) && !quasiUguale(w.r)) continue;   // «saltato», «dimenticavo»: non sono cibi
+      if (INNOCUE.has(w.p)) continue;   // «un croissant salato», «un caffè lungo»
       ignote.push(i);
     }
     if (!scelti.length) {
@@ -772,7 +793,8 @@
       if (!tra.length || !tra.every(p => GUSTO.has(p))) continue;
       const base = ['bevande', 'integratori', 'dolci'].includes(a.c.cat) || /^(yogurt|skyr|kefir|budino|gelato|latte|porridge|cornetto|merendina)/.test(a.c.id);
       if (base && !['carne', 'pesce', 'salumi', 'uova'].includes(b.c.cat)) b.gusto = true;
-      else if (/^(pasta|gnocchi|riso|tortellini|couscous|farro|orzo)/.test(a.c.id) && /^pomodor/.test(b.c.id) && PER_ID.passata) b.c = PER_ID.passata;
+      else if (/^(pasta|gnocchi|riso|tortellini|couscous|farro|orzo)/.test(a.c.id) && /^pomodor/.test(b.c.id) && PER_ID.passata) { b.c = PER_ID.passata; b.sugo = true; }
+      else if (/^(pasta|gnocchi|riso|tortellini|couscous|farro|orzo)/.test(a.c.id) && /^(ragu|pesto|passata|besciamella)$/.test(b.c.id)) b.sugo = true;
     }
     const veri = scelti.filter(x => !x.diventaUnita && !x.gusto);
     if (veri.length) {
@@ -838,7 +860,8 @@
     for (const g of gruppi) {
       const dopo = veri.find(x => x.da >= g.a && !x.gruppo);
       let primaDi = null;
-      for (const x of veri) if (x.a <= g.da && !x.gruppo) primaDi = x;
+      // «gnocchi al ragù, 250 grammi»: i grammi sono del primo, non del sugo
+      for (const x of veri) if (x.a <= g.da && !x.gruppo && !(x.sugo && veri.some(y => y.a <= x.da && !y.gruppo))) primaDi = x;
       let x = null;
       const conDi = dopo && parole.slice(g.a, dopo.da).some(w => DI.has(w.p));
       if (dopo && (conDi || !primaDi)) x = dopo;
@@ -892,6 +915,7 @@
       const voce = misura(c, num0, unita, mis, x.proprio || parole.map(w => w.p).join(' '), x.nomeParole);
       voce.incerto = !!x.incerto;
       voce.paroleNome = x.nomeParole || '';
+      if (x.sugo) voce.sugo = true;
       if (x.incerto) voce.sentito = x.nomeParole;
       fuori.push(voce);
     }
@@ -983,7 +1007,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 5, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 6, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.02-1712';
-  const NOVITA = 'Tom Platz ha 4 foto, e la galleria mostra la foto dopo e i pallini';
+  const VERSIONE = '2026.12.02-1935';
+  const NOVITA = 'L’interprete capisce più piatti e corregge pasti e quantità detti a metà frase';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
