@@ -471,7 +471,7 @@
     'semplice semplici solito solita solita classici artigianale artigianali casereccio casereccia sacco qualche misto mista ' +
     'misti miste pugliese pugliesi siciliano siciliana siciliani siciliane leccese leccesi napoletano napoletana ' +
     'napoletani napoletane veneziano veneziani veneziane toscano toscana toscani toscane piemontese piemontesi ' +
-    'tipico tipica tipici tipiche confezionato confezionata confezionati confezionate').split(' '));
+    'intero intera interi intere tipico tipica tipici tipiche confezionato confezionata confezionati confezionate').split(' '));
 
   // ------------------------------------------------------------------ pasti saltati e rimandi (02/12/2026)
   const P_PASTO = '(colazione|pranzo|cena|merenda|spuntino|dopocena)';
@@ -524,7 +524,22 @@
       const n = numero(toks[i]);
       if (n === null || !(n > 0 && n <= 30)) continue;
       const u = unitaDi(toks[i + 1] || '');
-      if (!u || u in PESO) continue;
+      if (!u) {
+        // «mezzo panettone da un chilo», «2 uova da 60 grammi», «una mozzarella da 125 g»: il «da» dice quanto pesa UN
+        // intero, e la parte mangiata è il numero detto prima (03/12/2026: erano 1000 g per mezzo panettone)
+        const w = toks[i + 1] || '';
+        if (!w || w in PESO || SEPARATORI.has(w) || numero(w) !== null) continue;
+        for (let j = i + 2; j <= i + 5 && j < toks.length; j++) {
+          if (toks[j] === 'da' && numero(toks[j + 1] || '') !== null && (toks[j + 2] || '') in PESO) {
+            const g = Math.round(n * numero(toks[j + 1]) * PESO[toks[j + 2]] * 10) / 10;
+            toks.splice(i, j + 3 - i, String(g), 'grammi', 'di', ...toks.slice(i + 1, j));
+            break;
+          }
+          if (SEPARATORI.has(toks[j]) || numero(toks[j]) !== null) break;
+        }
+        continue;
+      }
+      if (u in PESO) continue;
       for (let j = i + 2; j <= i + 7 && j < toks.length; j++) {
         if (toks[j] === 'da' && numero(toks[j + 1] || '') !== null && PESO_DETTO.test(toks[j + 2] || '')) {
           const g = Math.round(n * numero(toks[j + 1]) * 10) / 10;
@@ -905,7 +920,7 @@
       if (x.stato === false && c.crudo) c = PER_ID[c.crudo] || c;
       const g = x.gruppo || { num: null, unita: null, misura: 1 };
       let mis = g.misura || 1, unita = g.unita;
-      const num0 = g.num === 0 ? null : g.num;
+      let num0 = g.num === 0 ? null : g.num;
       // «un'ombra», «un cono», «un calice»: il nome stesso è un'unità di quell'alimento
       const nomeUnico = (x.nomeParole || '').split(' ');
       if (!unita && num0 !== null && nomeUnico.length === 1 && c.u) {
@@ -923,6 +938,11 @@
         const sing = UNITA_PLURALI[parolaMisura] || parolaMisura.replace(/i$/, 'e');
         if (c.u && (parolaMisura in c.u || sing in c.u) && !unita) unita = parolaMisura in c.u ? parolaMisura : sing;
         else mis *= MISURE[parolaMisura];
+      }
+      // «un panettone intero» (03/12/2026): l'intero, se l'alimento ce l'ha e «intero» non è nel nome («latte intero»)
+      if (!unita && c.u && c.u.intero && /(^| )inter[oaie]( |$)/.test(x.proprio || '') && !/inter[oaie]/.test(x.nomeParole || '')) {
+        unita = 'intero';
+        if (num0 === null) num0 = 1;
       }
       const voce = misura(c, num0, unita, mis, x.proprio || parole.map(w => w.p).join(' '), x.nomeParole);
       voce.incerto = !!x.incerto;
