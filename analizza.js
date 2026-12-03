@@ -516,11 +516,16 @@
           const generico = v => cp.zuppa && /^(?:(?:dei|di|i|e) )?(cereali|legumi|cereali misti|legumi misti|spezie|erbe|erbe aromatiche)$/.test((v.testo || '').trim());
           const dentro = v => generico(v) || !v.sconosciuto && (ingredienti.has(v.cibo) || (pz.dopoCon && !insalata && !cp.ric && !cp.zuppa && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
             // (non il pane: «minestrone e pane» perdeva il pane, 03/12/2026 sera)
-            (cp.zuppa && (DENTRO_ZUPPA.has(v.cibo) || ['legumi', 'verdura'].includes((PER_ID[v.cibo] || {}).cat))) ||
+            // (non l'insalata: «minestrone e insalata» la perdeva)
+            (cp.zuppa && (DENTRO_ZUPPA.has(v.cibo) || ['legumi', 'verdura'].includes((PER_ID[v.cibo] || {}).cat)) && !(PER_ID[v.cibo] || {}).insalata) ||
             // un formaggio al posto di quello della ricetta: «piadina con crudo e squacquerone» (la ricetta dice stracchino)
             ((PER_ID[v.cibo] || {}).cat === 'latticini' && [...ingredienti].some(i => (PER_ID[i] || {}).cat === 'latticini')) ||
             (pz.dopoCon && (cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
-          if (trovate.every(dentro)) {
+          // dopo «e» con «un/una» o coi grammi è un altro piatto: «una vellutata e un piatto di verdure grigliate»,
+          // «minestrone e 200 g di patate al forno» (03/12/2026 notte)
+          const staccato = cp.zuppa && !pz.dopoCon && (/^(un|una|uno|poi)$/.test((pz.parole[0] || {}).p || '') ||
+            trovate.some(v => v.come === 'peso' || v.come === 'grammi'));
+          if (!staccato && trovate.every(dentro)) {
             piattoAperto = prima;
             scalaPiatti([prima].concat(trovate));   // «… con 120 g di pasta» misura il piatto
             continue;   // condimenti della pizza o del piatto: già dentro
@@ -536,6 +541,9 @@
     for (let i = 0; i < voci.length; i++) {
       const z = voci[i], cz = PER_ID[z.cibo];
       if (!cz || !cz.zuppa || z.sconosciuto) continue;
+      // anche le verdure (03/12/2026 notte): «a cena una vellutata di zucca, carote, patate e porri», «un minestrone di
+      // verdure: carote, zucchine…», «dentro c'erano…» contavano ogni verdura cruda in più della vellutata
+      let ultimo = daPezzo.get(z);
       while (i + 1 < voci.length) {
         const v = voci[i + 1], c = PER_ID[v.cibo];
         // «… orzo, farro e legumi»: le parole generiche dentro una zuppa
@@ -543,17 +551,21 @@
         // «… orzo e farro, 250 grammi di zuppa»: la stessa zuppa detta di nuovo coi grammi
         const doppia = c && c.zuppa && daPezzo.get(v) === daPezzo.get(z);
         const ancora = doppia || c && c.zuppa && /^[\d.,\s]*(?:g|gr|grammi)?\s*(?:di )?(?:zupp[ae]|minestr[ae])$/.test((v.testo || '').trim());
-        if (!generica && (!c || v.sconosciuto || v.pasto !== z.pasto || !(DENTRO_ZUPPA.has(v.cibo) || c.cat === 'legumi' || ancora))) break;
+        if (!generica && (!c || v.sconosciuto || v.pasto !== z.pasto || !(DENTRO_ZUPPA.has(v.cibo) || c.cat === 'legumi' || (c.cat === 'verdura' && !c.insalata) || ancora))) break;
         const kz = daPezzo.get(z), kv = daPezzo.get(v);
-        if (kz === undefined || kv === undefined || kv - kz > 3) break;
+        if (kz === undefined || kv === undefined || ultimo === undefined || kv - ultimo > 3) break;
         // «una zuppa e poi 80 g di riso»: coi suoi grammi (che non sono quelli della zuppa) è un piatto a parte
         if (!ancora && !generica && (v.come === 'peso' || v.come === 'grammi') && !(v.g >= 100 && v.g <= 800 && !(z.come === 'peso' || z.come === 'grammi'))) break;
         if (kv !== kz && /^(un|una|uno|poi)$/.test((pezzi[kv].parole[0] || {}).p || '')) break;
         const gv = v.come === 'peso' || v.come === 'grammi', gz = z.come === 'peso' || z.come === 'grammi';
+        // «e 200 g di patate al forno»: i grammi detti prima del cibo sono i suoi, è un altro piatto; «farro 250 g»
+        // (i grammi in fondo) sono della zuppa
+        if (gv && !ancora && /^(?:e |ed )?[0-9]/.test((v.testo || '').trim())) break;
         if (gv && !gz && v.g >= 100 && v.g <= 800) {
           const pasto = z.pasto;
           Object.assign(z, misura(cz, v.g, 'g', 1, z.testo), { pasto });
         }
+        ultimo = kv;
         voci.splice(i + 1, 1);
       }
     }
@@ -1393,7 +1405,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 8, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 9, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.03-2336';
-  const NOVITA = 'La zuppa di ieri sera è solo la zuppa Knorr da 250 g (niente più orzo e farro a parte); zuppe, minestre, brodi, crostini, poke e insalate descritte si leggono giuste';
+  const VERSIONE = '2026.12.03-2343';
+  const NOVITA = 'La vellutata di stasera conta solo la vellutata, non anche le verdure crude a parte; vellutate, minestroni e zuppe descritti si leggono giusti';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -229,6 +229,22 @@
         cambiato = true;
       }
       stato.zuppa0212 = true;
+    }
+    // 03/12/2026 notte, sua richiesta: la vellutata di stasera era fatta di quelle verdure; l'interprete di allora le
+    // aveva contate anche a parte, crude. Nella stessa frase della zuppa via le verdure e i legumi (non quelli aggiunti
+    // a mano). Una volta sola.
+    if (!stato.vellutata0312) {
+      const zuppe = stato.voci.filter(v => v.d === '2026-12-03' && v.gid && (A.cibo(v.cibo) || {}).zuppa);
+      for (const z of zuppe) {
+        let restano = new Set();
+        try { restano = new Set(A.analizza(z.testo || '').voci.map(x => x.cibo)); } catch (e) { continue; }
+        const via = new Set(stato.voci.filter(v => v.gid === z.gid && v.id !== z.id && v.pasto === z.pasto && !v.mano && !v.fisso && !restano.has(v.cibo) &&
+          ['verdura', 'legumi'].includes((A.cibo(v.cibo) || {}).cat) && !(A.cibo(v.cibo) || {}).insalata).map(v => v.id));
+        if (!via.size) continue;
+        stato.voci = stato.voci.filter(v => !via.has(v.id));
+        cambiato = true;
+      }
+      stato.vellutata0312 = true;
     }
     if (cambiato) scrivi();
   })();
