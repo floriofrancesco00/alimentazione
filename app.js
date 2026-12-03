@@ -6,17 +6,39 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.03-1311';
-  const NOVITA = 'Panini e pizze: cheeseburger e pizze una per una, la pizza di casa a fette grandi, condimenti sopra la pizza in proporzione, il panino descritto non si conta più due volte';
+  const VERSIONE = '2026.12.03-1405';
+  const NOVITA = 'Centrifughe ed estratti, insalate col condimento (poco olio), carote e cetrioli da soli o in insalata mista, spuntino di mezzanotte con un nome nuovo ogni giorno, whey 60 g e creatina 6,8 g fissi, e «Aggiorna le voci vecchie» per rileggere le frasi già salvate in un tocco';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
   const V = self.Voce;
   const S = self.Suoni;   // dal 01/12/2026: il motore di Che Conti Devastanti, suoni a tema (fai_suoni.py)
   const KCAL_KG = 7700;          // energia di un chilo di peso corporeo: la stima classica, usata nel ricalcolo
-  const PASTI = ['colazione', 'pranzo', 'spuntino', 'cena'];
+  const PASTI = ['colazione', 'pranzo', 'spuntino', 'cena', 'mezzanotte'];
   const NOMI_PASTI = { colazione: 'Colazione', pranzo: 'Pranzo', spuntino: 'Spuntini', cena: 'Cena' };
   const NOME_PASTO_1 = { colazione: 'Colazione', pranzo: 'Pranzo', spuntino: 'Spuntino', cena: 'Cena' };
+  // Lo spuntino di mezzanotte (03/12/2026 sera). Sua richiesta: ogni giorno un nome diverso («ieri goliardico, altre
+  // volte simpatico… trova tu degli epiteti simpatici»). Il 02/12 è goliardico, il 03/12 svagante, il 04/12 simpatico,
+  // poi la lista gira. Il nome dipende dal giorno guardato.
+  const EPITETI = ['goliardico', 'svagante', 'simpatico', 'scanzonato', 'festaiolo', 'birbante', 'sornione', 'spensierato',
+    'gaudente', 'clandestino', 'furtivo', 'ribelle', 'epicureo', 'sbarazzino', 'malandrino', 'rocambolesco', 'dionisiaco',
+    'carbonaro', 'guascone', 'godereccio', 'nottambulo', 'pantagruelico', 'luculliano', 'burlone', 'giocondo', 'beffardo',
+    'sfacciato', 'impunito', 'spavaldo', 'galeotto', 'stravagante', 'briccone', 'edonista', 'leggendario', 'epico',
+    'vagabondo', 'scapestrato', 'gagliardo', 'peccaminoso', 'gioviale'];
+  function epiteto(giorno) {
+    const [a, m, g] = String(giorno).split('-').map(Number);
+    const n = Math.round((Date.UTC(a, m - 1, g) - Date.UTC(2026, 11, 2)) / 86400000);
+    return EPITETI[((n % EPITETI.length) + EPITETI.length) % EPITETI.length];
+  }
+  const nomeMezzanotte = () => {
+    let g;
+    try { g = giornoVisto; } catch (e) { g = null; }
+    return 'Spuntino di mezzanotte ' + epiteto(g || oggi());
+  };
+  Object.defineProperty(NOMI_PASTI, 'mezzanotte', { get: nomeMezzanotte, enumerable: true });
+  Object.defineProperty(NOME_PASTO_1, 'mezzanotte', { get: nomeMezzanotte, enumerable: true });
+  // nei tasti per scegliere il pasto basta una parola
+  const pastoBreve = p => (p === 'mezzanotte' ? 'Mezzanotte 🌙' : NOME_PASTO_1[p]);
 
   // ================================================================ piccoli aiuti
   const $ = id => document.getElementById(id);
@@ -51,6 +73,7 @@
   }
   function pastoDellOra() {
     const h = new Date().getHours() + new Date().getMinutes() / 60;
+    if (h < ORA_CAMBIO) return 'mezzanotte';
     if (h >= ORA_CAMBIO && h < 10.5) return 'colazione';
     if (h < 12) return 'spuntino';
     if (h < 15.5) return 'pranzo';
@@ -153,10 +176,36 @@
       stato.fissiScoop = true;
       cambiato = true;
     }
+    // Sua richiesta del 03/12 sera: «fai capire che attualmente sto mangiando 6,8 g di creatina e 60 g di whey». Una
+    // volta sola i due fissi diventano questi (se mancano si aggiungono), con le voci dei fissi già entrate.
+    if (!stato.fissiDic3 && (stato.voci.length || (stato.fissi || []).length)) {
+      stato.fissi = stato.fissi || [];
+      const nuovi = [];
+      for (const [cibo, g, frase] of [['whey', 60, '60 g di whey'], ['creatina', 6.8, '6,8 g di creatina']]) {
+        let f = stato.fissi.find(x => x.cibo === cibo);
+        if (!f) { f = { cibo, g, pasto: 'spuntino' }; stato.fissi.push(f); nuovi.push(cibo); }
+        Object.assign(f, { g, frase });
+        for (const v of stato.voci) if (v.fisso && v.cibo === cibo && !v.mano && Math.abs(v.g - g) > 0.05) rifaiVoceFissa(v, g);
+      }
+      if (nuovi.length) stato.fissiDaMettere = nuovi;
+      stato.fissiDic3 = true;
+      cambiato = true;
+    }
     for (const f of stato.fissi || []) {
       if (!f.frase) continue;
       const v = A.analizza(f.frase).voci.find(x => x.cibo === f.cibo && x.g > 0);
       if (v && Math.abs(v.g - f.g) > 0.05) { f.g = v.g; cambiato = true; }
+    }
+    // le voci dei fissi di oggi seguono il fisso (quelle dei giorni passati restano com'erano)
+    for (const v of stato.voci) {
+      if (!v.fisso || v.mano || v.d < oggi()) continue;
+      const f = (stato.fissi || []).find(x => x.cibo === v.cibo);
+      if (f && Math.abs(v.g - f.g) > 0.05) { rifaiVoceFissa(v, f.g); cambiato = true; }
+    }
+    // «il panettone di ieri deve andare nello spuntino di mezzanotte goliardico» (03/12/2026 sera)
+    if (!stato.mezzanotte0212) {
+      for (const v of stato.voci) if (v.d === '2026-12-02' && v.cibo === 'panettone') { v.pasto = 'mezzanotte'; cambiato = true; }
+      stato.mezzanotte0212 = true;
     }
     if (cambiato) scrivi();
   })();
@@ -553,11 +602,113 @@
     suonaGesto(suonoSalva());   // 02/12: era il bilanciere del peso
     mostraToast('Sistemata: ' + n0(totali(nuove).k) + ' kcal in ' + nomeGiorno(f.giusto).toLowerCase(), 'Annulla', () => { stato.voci = prima; scrivi(); disegnaOggi(); }, 10000);
   }
+  // ================================================================ aggiorna le voci vecchie (03/12/2026 sera)
+  // Sua richiesta: «fai qualcosa che posso schiacciare, una cosa sola dentro l'app, per modificare la zuppa di ieri, il
+  // pesce che deve diventare branzino…». Ogni frase salvata si rilegge con l'interprete e gli alimenti di adesso. Le
+  // voci che ha toccato lui (grammi corretti, alimento scelto, confermate, prodotti suoi) restano come le ha lasciate; le
+  // altre prendono la lettura nuova. Se una voce sua non si ritrova nella lettura nuova, la frase non si tocca: meglio
+  // lasciarla che contare due volte. Il giorno e il pasto restano quelli.
+  const sua = x => !!(x.mano || x.toccata || x.confermato || x.scelto || (A.cibo(x.cibo) || {}).mio || !A.cibo(x.cibo));
+  const firmaK = voci => voci.map(x => x.cibo + ':' + Math.round(x.g) + ':' + Math.round(x.k)).sort().join(',');
+  const aggiornate = new Map();   // gid|testo|versione → risultato (per non rileggere a ogni disegno)
+  function vociDaAggiornare(salta) {
+    const gruppi = new Map();
+    for (const v of stato.voci) {
+      if (!v.gid || !v.testo || v.fisso || (salta && salta.has(v.gid))) continue;
+      if (!gruppi.has(v.gid)) gruppi.set(v.gid, []);
+      gruppi.get(v.gid).push(v);
+    }
+    const fuori = [];
+    for (const [gid, voci] of gruppi) {
+      const v0 = voci[0];
+      if (voci.some(x => x.aggiornataNo === A.VERSIONE)) continue;   // «Lascia così» su questa frase
+      const chiaveC = gid + '|' + voci.length + '|' + firmaK(voci) + '|' + A.VERSIONE;
+      if (aggiornate.has(chiaveC)) { const r = aggiornate.get(chiaveC); if (r) fuori.push(r); continue; }
+      const quote = {};
+      for (const x of voci) if (x.ricetta && x.quota) quote[x.ricetta] = x.quota;
+      const r = A.analizza(v0.testo, { quote });
+      const nuove = r.voci.filter(x => !x.sconosciuto && x.g > 0);
+      let ris = null;
+      const protette = voci.filter(sua);
+      const resto = nuove.slice();
+      let sicuro = !!nuove.length;
+      for (const pv of protette) {
+        let i = resto.findIndex(x => x.cibo === pv.cibo && pv.pezzo && x.testo === pv.pezzo);
+        if (i < 0 && pv.pezzo) i = resto.findIndex(x => x.testo === pv.pezzo);
+        if (i < 0) i = resto.findIndex(x => x.cibo === pv.cibo);
+        if (i < 0) { sicuro = false; break; }
+        resto.splice(i, 1);
+      }
+      const vecchie = voci.filter(x => !sua(x));
+      if (sicuro && firmaK(vecchie) !== firmaK(resto)) {
+        const pastoDi = x => { const w = vecchie.find(y => y.cibo === x.cibo); return w ? w.pasto : (x.pasto || r.pasto || v0.pasto); };
+        ris = { gid, vecchie, resto, v0, pastoDi, prima: totali(vecchie), dopo: totali(resto) };
+      }
+      aggiornate.set(chiaveC, ris);
+      if (ris) fuori.push(ris);
+    }
+    return fuori.sort((a, b) => (b.v0.t || 0) - (a.v0.t || 0));
+  }
+  function aggiornaTutte(lista) {
+    const prima = stato.voci.slice();
+    let n = 0;
+    for (const f of lista) {
+      const via = new Set(f.vecchie.map(x => x.id));
+      const ora = f.v0.t || Date.now();
+      const nuove = f.resto.map((x, i) => vocePronta(x, i, f.gid, f.v0.d, ora + 50 + i, f.pastoDi(x), f.v0.testo));
+      stato.voci = stato.voci.filter(x => !via.has(x.id)).concat(nuove);
+      n++;
+    }
+    if (!scrivi()) { stato.voci = prima; return; }
+    riletture.clear(); aggiornate.clear();
+    disegnaOggi();
+    suonaGesto(suonoSalva());
+    mostraToast(n === 1 ? 'Aggiornata una frase' : 'Aggiornate ' + n + ' frasi', 'Annulla', () => { stato.voci = prima; scrivi(); aggiornate.clear(); disegnaOggi(); }, 12000);
+  }
+  function cartaAggiorna(box, salta) {
+    const lista = vociDaAggiornare(salta);
+    if (!lista.length) return false;
+    const c = el('div', 'carta aggiorna');
+    c.appendChild(el('h2', 'titolo-sez', 'Aggiorna le voci vecchie'));
+    const tot = lista.reduce((s, f) => s + f.dopo.k - f.prima.k, 0);
+    c.appendChild(el('p', 'confronto', lista.length + (lista.length === 1 ? ' frase salvata si legge' : ' frasi salvate si leggono') +
+      ' meglio con gli alimenti di adesso (' + (tot >= 0 ? '+' : '−') + n0(Math.abs(tot)) + ' kcal in tutto). Le voci che hai corretto tu restano come sono.'));
+    const det = el('details', 'come-adesso');
+    det.appendChild(el('summary', '', 'Cosa cambia'));
+    const scelte = new Set(lista);
+    for (const f of lista) {
+      const riga = el('label', 'riga-aggiorna');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox'; cb.checked = true;
+      cb.addEventListener('change', () => { if (cb.checked) scelte.add(f); else scelte.delete(f); });
+      riga.appendChild(cb);
+      const tx = el('span', 'tx');
+      tx.appendChild(el('b', '', nomeGiorno(f.v0.d) + ' · '));
+      const nomi = xs => xs.map(x => (x.nome || (A.cibo(x.cibo) || {}).n || x.cibo) + ' ' + g1(x.g) + ' g').join(', ') || 'niente';
+      tx.append(nomi(f.vecchie) + ' → ', el('b', '', nomi(f.resto)), ' (' + n0(f.prima.k) + ' → ' + n0(f.dopo.k) + ' kcal)');
+      tx.appendChild(el('small', '', '«' + (f.v0.testo.length > 90 ? f.v0.testo.slice(0, 88) + '…' : f.v0.testo) + '»'));
+      riga.appendChild(tx);
+      det.appendChild(riga);
+    }
+    c.appendChild(det);
+    const r = el('div', 'riga-tasti');
+    r.appendChild(tasto('tasto-primario', 'Aggiorna tutto', () => aggiornaTutte([...scelte])));
+    r.appendChild(tasto('tasto-secondario', 'Lascia così', () => {
+      for (const f of lista) for (const x of f.vecchie) x.aggiornataNo = A.VERSIONE;
+      scrivi(); aggiornate.clear(); disegnaOggi();
+    }));
+    c.appendChild(r);
+    box.appendChild(c);
+    return true;
+  }
   function disegnaDaSistemare() {
     const box = $('daSistemare');
     box.textContent = '';
-    const lista = frasiDaSistemare();
-    box.hidden = !lista.length;
+    // le frasi che vanno solo rilette le prende «Aggiorna le voci vecchie»; qui restano i doppioni e i giorni sbagliati,
+    // che non compaiono anche nella carta dell'aggiornamento
+    const lista = frasiDaSistemare().filter(f => f.doppione || f.spostare);
+    const c1 = cartaAggiorna(box, new Set(lista.flatMap(f => f.doppione ? [f.gid, f.tiene[0].gid] : [f.gid])));
+    box.hidden = !lista.length && !c1;
     for (const f of lista.slice(0, 3)) {
       const c = el('div', 'carta');
       c.appendChild(el('h2', 'titolo-sez', 'Da sistemare'));
@@ -744,6 +895,8 @@
   function pastoFinale(v) { return pastoScelto || v.pasto || anteprima.pasto || pastoDellOra(); }
   function giornoFinale() {
     if (giornoScelto) return giornoScelto;
+    // «stanotte» detto la mattina (dalle 4 alle 15) è la notte di ieri
+    if (anteprima && anteprima.notte) { const h = new Date().getHours(); return h >= ORA_CAMBIO && h < 15 ? piu(oggi(), -1) : oggi(); }
     if (anteprima && (anteprima.giorno || anteprima.giornoDetto)) return piu(oggi(), anteprima.giorno || 0);
     return giornoVisto;
   }
@@ -753,7 +906,7 @@
     box.hidden = false;
     const voci = anteprima.voci;
     const pasti = new Set(voci.map(pastoFinale));
-    $('sceltaPasto').textContent = (pasti.size > 1 ? 'Più pasti' : NOME_PASTO_1[[...pasti][0] || pastoDellOra()]) + ' ▾';
+    $('sceltaPasto').textContent = (pasti.size > 1 ? 'Più pasti' : pastoBreve([...pasti][0] || pastoDellOra())) + ' ▾';
     const g = giornoFinale();
     $('sceltaGiorno').hidden = g === oggi();
     $('sceltaGiorno').textContent = nomeGiorno(g) + ' ▾';
@@ -803,7 +956,7 @@
       const attuale = anteprima ? new Set(anteprima.voci.map(pastoFinale)) : new Set();
       for (const p of PASTI) {
         const b = tasto('azione', '', () => { pastoScelto = p; chiudiFoglio(); disegnaAnteprima(); });
-        b.appendChild(el('span', 'tx', NOME_PASTO_1[p]));
+        b.appendChild(el('span', 'tx', pastoBreve(p)));
         b.setAttribute('aria-pressed', String(attuale.size === 1 && attuale.has(p)));
         g.appendChild(b);
       }
@@ -1019,7 +1172,7 @@
       const disegnaScelte = () => {
         scelte.textContent = '';
         for (const p of A.PASTI) {
-          const b = tasto('', NOME_PASTO_1[p], () => { pasto = p; disegnaScelte(); });
+          const b = tasto('', pastoBreve(p), () => { pasto = p; disegnaScelte(); });
           b.setAttribute('aria-pressed', String(p === pasto));
           scelte.appendChild(b);
         }
@@ -1202,7 +1355,7 @@
         corpoX.appendChild(el('div', 'sottotitolo', 'Pasto'));
         const s = el('div', 'scelte');
         for (const p of PASTI) {
-          const b = tasto('', NOME_PASTO_1[p], () => { v.pasto = p; scrivi(); chiudiFoglio(); disegnaOggi(); mostraToast('Spostato in ' + NOME_PASTO_1[p].toLowerCase()); });
+          const b = tasto('', pastoBreve(p), () => { v.pasto = p; scrivi(); chiudiFoglio(); disegnaOggi(); mostraToast('Spostato in ' + NOME_PASTO_1[p].toLowerCase()); });
           b.setAttribute('aria-pressed', String(v.pasto === p));
           s.appendChild(b);
         }
@@ -1210,7 +1363,7 @@
         const g = el('div', 'elenco-azioni');
         const b1 = tasto('azione', '', () => scegliAlimento(v.nome, c => {
           const r = A.misura(c, v.g, 'g', 1, v.testo);
-          Object.assign(v, { cibo: r.cibo, nome: r.nome, k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib, stima: r.stima });
+          Object.assign(v, { cibo: r.cibo, nome: r.nome, k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib, stima: r.stima, scelto: true });
           scrivi(); chiudiFoglio(); disegnaOggi(); suonaGesto(suonoSalva()); mostraToast('Cambiato in ' + c.n);
         }));
         b1.append(el('span', 'ic', '🔁'), el('span', 'tx', 'Non è questo: scegli un altro alimento'));
@@ -2571,6 +2724,12 @@
   // il giorno cambia mentre l'app è aperta (o riaperta il mattino dopo)
   let giornoAperto = oggi();
   mettiFissi(giornoAperto);
+  if (stato.fissiDaMettere) {
+    // i fissi aggiunti oggi dall'aggiornamento entrano anche in oggi (se non li ha già detti)
+    mettiFissi(giornoAperto, (stato.fissi || []).filter(f => stato.fissiDaMettere.includes(f.cibo)));
+    delete stato.fissiDaMettere;
+    scrivi();
+  }
   function nuovoGiorno() {
     const o = oggi();
     if (o === giornoAperto) return;

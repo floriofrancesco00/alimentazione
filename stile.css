@@ -394,6 +394,10 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
 .da-sistemare details { margin-top: 4px; }
 .da-sistemare summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--kcal-scritta); padding: 6px 0; }
 .da-sistemare .voci { margin-top: 4px; }
+/* aggiorna le voci vecchie (03/12/2026 sera) */
+.da-sistemare .riga-aggiorna { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid var(--bordo, rgba(127,127,127,.25)); font-size: 13px; line-height: 1.4; }
+.da-sistemare .riga-aggiorna input { margin-top: 3px; width: 18px; height: 18px; flex: none; }
+.da-sistemare .riga-aggiorna small { display: block; color: var(--testo-2); font-style: italic; margin-top: 2px; }
 
 /* 01/12/2026 sera: obiettivi presi, calendario del mese, dubbi prima di salvare, cerca nei pasti */
 .macro-voce { position: relative; transition: box-shadow .3s, background .3s; }

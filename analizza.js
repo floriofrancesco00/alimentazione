@@ -192,17 +192,19 @@
 
   // ------------------------------------------------------------------ pasti e giorno
   const PASTI_FRASI = [
+    // lo spuntino di mezzanotte (03/12/2026 sera): un pasto suo, dopo cena
+    [/\b(spuntin[oi] (di|della|a|dopo) mezzanotte|di mezzanotte|a mezzanotte|dopo (la )?mezzanotte|verso mezzanotte|nel cuore della notte|in piena notte|nella notte|di notte|stanotte|questa notte|ieri notte|l altra notte)\b/, 'mezzanotte'],
     [/\b(pre|prima del(l|la)?) ?(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\b(post|dopo (la |l |il )?)(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\bdopo ?cena\b/, 'spuntino'],
     [/\bdurante (la |l |il )?(allenamento|workout|palestra|scherma|partita)\b/, 'spuntino'],
     [/\b(meta pomeriggio|nel pomeriggio|di pomeriggio|pomeriggio)\b/, 'spuntino'],
     [/\bprima di (dormire|andare a letto|andare a dormire)\b/, 'spuntino'],
-    [/\b(la sera|di sera|in serata|alla sera|nella serata|stasera|questa sera|stanotte)\b/, 'cena'], [/\b(a mezzogiorno|all ora di pranzo)\b/, 'pranzo'],
+    [/\b(la sera|di sera|in serata|alla sera|nella serata|stasera|questa sera)\b/, 'cena'], [/\b(a mezzogiorno|all ora di pranzo)\b/, 'pranzo'],
     [/\bcolazion[ei]\b/, 'colazione'], [/\bbrunch\b/, 'pranzo'], [/\bpranz[oi]\b/, 'pranzo'],
     [/\b(cen[ae]|cenato)\b/, 'cena'], [/\b(spuntin[oi]|merend[ae]|snack|aperitivo)\b/, 'spuntino']
   ];
-  const PASTI = ['colazione', 'pranzo', 'spuntino', 'cena'];
+  const PASTI = ['colazione', 'pranzo', 'spuntino', 'cena', 'mezzanotte'];
 
   // ------------------------------------------------------------------ l'indice degli alimenti
   let CIBI = [], PER_ID = {}, INDICE = new Map(), SINGOLE = new Map(), FRASI_SEP = [], MAX_LUNG = 1;
@@ -269,6 +271,12 @@
     return migliore;
   }
 
+  // grammi delle cose in un'insalata (una porzione, non un contorno) e il succo di ogni frutto in una centrifuga
+  const IN_INSALATA = { insalata: 60, lattuga: 60, iceberg: 60, romana: 60, valeriana: 40, rucola: 30, radicchio: 50, indivia: 50,
+    crescione: 30, pomodori: 60, pomodorini: 60, carote: 40, cetrioli: 50, finocchio: 60, peperoni: 40, cipolla: 15, cipollotto: 15,
+    ravanelli: 30, sedano: 30, mais: 30, olive: 15, mozzarella: 60, mozzarelline: 50, feta: 40, tonno: 50, tonno_olio: 50,
+    verdura: 50, legumi: 60, pesce: 60, latticini: 40, uova: 50, secca: 10, carne: 80, salumi: 40, frutta: 60 };
+  const SUCCO_DI = { carote: 'succo_carota', mela: 'succo_mela', arancia: 'succo_arancia', ananas: 'succo_ananas', pompelmo: 'succo_pompelmo' };
   // grammi di una farcitura in un panino (per categoria) e dei condimenti su una pizza intera da 330 g (03/12/2026 sera)
   const FARCITURA = { salumi: 50, carne: 100, pesce: 50, latticini: 30, verdura: 25, condimenti: 15, uova: 50,
     mozzarella: 60, mozzarella_bufala: 60, mozzarella_light: 60, burrata: 60, stracciatella: 40, stracchino: 40, squacquerone: 40 };
@@ -298,8 +306,17 @@
     t = t.replace(/ (?:delle|alcune|qualche) fett[ae] /g, ' 2 fette ');
     // «un pezzo di pizza» è una fetta, non la pizza intera
     t = t.replace(/ pezz(o|i) (di|della|delle|dalla) (?=pizz)/g, (m, n, d) => ' fett' + (n === 'o' ? 'a' : 'e') + ' ' + d + ' ');
+    // «insalata scondita», «senza condimento»: niente condimento a parte
+    const scondita = / (scondit[aoie]|non condit[aoie]|senza (?:condimento|condimenti|condirla|condire|olio)|al naturale) /.test(t);
     // «del formaggio un po' fuso»: com'è il formaggio, non un fuso di pollo
     t = t.replace(/ (formaggi?o?|sottilett[ae]|cheddar|mozzarell[ae]|scamorz[ae]|provol[ae]|fontina|emmental) (?:(?:un )?po |leggermente |appena |ben |tutto |tutta )?(?:fus[oaie]|sciolt[oaie]|filante|filanti|fondente|squagliat[oaie]) /g, ' $1 ');
+    // «centrifuga di carota, mela e zenzero», «insalata mista di lattuga e carote»: quello che c'è dentro (03/12 sera)
+    t = t.replace(/ (centrifuga|centrifughe|centrifugato|centrifugati|estratto|estratti|insalata mista|insalate miste|insalatona) (?:a base di|fatt[ao] (?:con|di)|di|d|alla|al|ai|alle|allo) /g, ' $1 con ');
+    // «insalata di carote»: una parola sola (la lista «insalata carote» invece sono due cose)
+    t = t.replace(/ insalat[ae] (?:di|d|coi|con i|con le) (pomodor|carot|finocch|cetriol)[a-z]* /g, (m, x) => ' insalata' + { pomodor: 'pomodori', carot: 'carote', finocch: 'finocchi', cetriol: 'cetrioli' }[x] + ' ')
+      .replace(/ insalatapomodori(?= )/g, m => m).replace(/ insalata di pomodorini /g, ' insalatapomodorini ');
+    // «una carota singola», «l'insalata condita»: com'è, non un altro cibo
+    t = t.replace(/ (singol[oaie]|condit[oaie]|condita bene) /g, ' ');
     // «un doppio cheeseburger»: un panino, non due
     t = t.replace(/ (?:doppio|double) (?:cheese ?burger|chesburger|hamburger|burger|smash ?burger) /g, ' doppiocheeseburger ')
       .replace(/ (?:doppio|double) whopper /g, ' doublewhopper ');
@@ -363,7 +380,7 @@
     let pastoUnico = null;
     if (!pastiTrovati.length) {
       if (/ (stamattina|stamani) /.test(t)) pastoUnico = 'colazione';
-      else if (/ (stasera|ieri sera|stanotte) /.test(t)) pastoUnico = 'cena';
+      else if (/ (stasera|ieri sera) /.test(t)) pastoUnico = 'cena';
     } else if (new Set(pastiTrovati.map(s => s.pasto)).size === 1) pastoUnico = pastiTrovati[0].pasto;
     // le parole dei pasti escono dalla frase (restano i segni per sapere a chi tocca cosa)
     let pulito = t;
@@ -420,6 +437,8 @@
     // il panino o la pizza che sta prendendo farcitura e condimenti (03/12/2026 sera), e il pezzo di frase di ogni voce
     let aperto = null;
     const daPezzo = new Map();
+    const farciti = new Set(), insalate = [], centrifughe = [];
+    const rimisuraV = (v, g) => Object.assign(v, misura(PER_ID[v.cibo], Math.max(1, Math.round(g)), 'g', 1, v.testo), { pasto: v.pasto, come: 'ricetta' });
     for (let k = 0; k < pezzi.length; k++) {
       const pz = pezzi[k];
       if (pz.negato) continue;
@@ -494,11 +513,19 @@
     // Dopo «con» la lista continua con «,» ed «e»; un «un/una» apre un'altra cosa («una pizza con la bufala, una birra»).
     function farcisci(pz, k, trovate, prima, cp) {
       const art = /^(un|una|uno)$/.test((pz.parole[0] || {}).p || '');
-      if (aperto && !(k === aperto.k + 1 && (pz.dopoE || pz.dopoVirgola) && pz.pasto === aperto.pzPasto)) aperto = null;
+      if (aperto && !(k === aperto.k + 1 && (pz.dopoE || pz.dopoVirgola || (pz.dopoCon && aperto.tipo === 'insalata')) && pz.pasto === aperto.pzPasto)) aperto = null;
       if (!aperto) {
         if (!prima || prima.sconosciuto || !cp || daPezzo.get(prima) !== k - 1 || pz.pasto !== pezzi[k - 1].pasto) return false;
-        const tipo = cp.pizza ? 'pizza' : cp.panino || prima.cibo === 'panino_crudo' ? 'panino' : /^(hamburger|hamburger_pollo|cotoletta)$/.test(prima.cibo) ? 'carne' : null;
-        if (!tipo) return false;
+        const tipo = cp.pizza ? 'pizza' : cp.panino || prima.cibo === 'panino_crudo' ? 'panino' : /^(hamburger|hamburger_pollo|cotoletta)$/.test(prima.cibo) ? 'carne'
+          : cp.insalata ? 'insalata' : cp.centrifuga ? 'centrifuga' : null;
+        if (!tipo || farciti.has(prima)) return false;
+        if (tipo === 'insalata' || tipo === 'centrifuga') {
+          // la lista continua anche senza «con»: «insalata, carote e cetrioli»
+          if (!pz.dopoCon && !((pz.dopoE || pz.dopoVirgola) && !art)) return false;
+          aperto = { tipo, voce: prima, cp, pzPasto: pz.pasto, messe: new Set([prima.cibo]), membri: [], condito: false, base: null,
+            quota: cp.ric ? prima.g / cp.d : (prima.n && prima.n > 1 ? prima.n : 1) };
+          return mescola(pz, k, trovate, art);
+        }
         // senza «con» si apre solo un panino detto col nome («panino con prosciutto e mozzarella»: il «con» è nel nome)
         if (!pz.dopoCon && !(tipo !== 'carne' && (pz.dopoE || pz.dopoVirgola) && /\b(con|col|coi)\b/.test(prima.testo || '') && !art)) return false;
         aperto = { tipo, voce: prima, cp, pzPasto: pz.pasto, descritto: false, ass: [], debole: !pz.dopoCon,
@@ -510,7 +537,8 @@
           Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto: prima.pasto, paroleNome: 'panino' });
           Object.assign(aperto, { cp: PER_ID.pane, descritto: true, quota: prima.n || 1 });
         }
-      } else if (art && !aperto.descritto) { aperto = null; return false; }
+      } else if (aperto.tipo === 'insalata' || aperto.tipo === 'centrifuga') return mescola(pz, k, trovate, art);
+      else if (art && !aperto.descritto) { aperto = null; return false; }
       const a = aperto;
       const pane = v => (PER_ID[v.cibo] || {}).cat === 'cereali' && /^(pane|pancarre|piadina|wrap|pan_|focaccia)/.test(v.cibo);
       const va = v => {
@@ -549,7 +577,7 @@
           if (/^(mozzarella|mozzarelline|passata|sugo_pronto|pomodori|olio|senza_calorie|basilico|origano)$/.test(v.cibo) || ric.some(([id]) => id === v.cibo)) continue;
           if (v.cibo === 'patatine_sacchetto' && !detto(v)) v.cibo = 'patatine_fritte';   // sulla pizza sono fritte
           if (!detto(v)) rimisura(v, (SU_PIZZA[v.cibo] || SU_PIZZA[c.cat] || Math.min(c.d, 40)) * a.quota);
-          voci.push(v);
+          voci.push(v); farciti.add(v);
           continue;
         }
         if (pane(v) && !a.descritto && ric.length) {
@@ -557,7 +585,7 @@
           const i = voci.indexOf(a.voce);
           if (i >= 0) voci.splice(i, 1);
           a.descritto = true;
-          for (const w of a.ass) { if (!detto(w)) rimisura(w, grammiRic(w) || Math.min(PER_ID[w.cibo].d, FARCITURA[PER_ID[w.cibo].cat] || 1e9)); voci.push(w); }
+          for (const w of a.ass) { if (!detto(w)) rimisura(w, grammiRic(w) || Math.min(PER_ID[w.cibo].d, FARCITURA[PER_ID[w.cibo].cat] || 1e9)); voci.push(w); farciti.add(w); }
           a.ass = [];
         }
         if (!a.descritto && ric.length && (ric.some(([id]) => id === v.cibo) || (/^(latticini|carne|salumi)$/.test(c.cat) && ric.some(([id]) => (PER_ID[id] || {}).cat === c.cat)))) {
@@ -568,9 +596,117 @@
           const g = (a.descritto && grammiRic(v)) || (FARCITURA[v.cibo] || (FARCITURA[c.cat] ? Math.min(c.d, FARCITURA[c.cat]) : 0)) * a.quota;
           if (g) rimisura(v, g);
         }
-        voci.push(v);
+        voci.push(v); farciti.add(v);
       }
       return true;
+    }
+    // ---------------------------------------------------------------- insalate e centrifughe (03/12/2026 sera)
+    // Sue parole: «voglio poter mettere che mangio carote, cetrioli, insalata, oppure che sto mangiando un'insalata
+    // mista di queste cose», e «il condimento non riesce a calcolarlo». Un'insalata con la sua lista prende le verdure
+    // coi grammi di un'insalata (non di un contorno: 50 g di cetrioli, non 150); l'insalata mista con la lista è quello
+    // che dice lui (la foglia di base, se non la nomina). Il condimento (poco olio, aceto, sale) si aggiunge alla fine.
+    // La centrifuga prende le cose dette e alla fine il bicchiere si divide fra loro.
+    function mescola(pz, k, trovate, art) {
+      const a = aperto;
+      if (art && !pz.dopoCon) { aperto = null; return false; }
+      const va = v => {
+        const c = PER_ID[v.cibo];
+        if (v.sconosciuto || !c) return false;
+        if (a.tipo === 'centrifuga') return /^(frutta|verdura)$/.test(c.cat) || /^succo/.test(v.cibo);
+        // aperta con «con» («insalatona con tonno, mais, uova e pomodori»), la lista prende tutto quello che va in un'insalata
+        if (pz.dopoCon || a.conCon) { if (pz.dopoCon) a.conCon = true; return /^(verdura|legumi|pesce|latticini|uova|secca|condimenti|carne|salumi|frutta)$/.test(c.cat) || !!c.insalata; }
+        return /^(verdura|condimenti)$/.test(c.cat) || !!c.insalata;
+      };
+      if (!trovate.length || !trovate.every(va)) { aperto = null; return false; }
+      a.k = k;
+      const q = a.quota;
+      if (a.tipo === 'centrifuga') {
+        if (!a.registrata) { a.registrata = true; centrifughe.push(a); }
+        for (const v of trovate) {
+          if (a.messe.has(v.cibo)) continue;
+          a.messe.add(v.cibo); a.membri.push(v); voci.push(v); farciti.add(v);
+        }
+        return true;
+      }
+      if (!a.registrata) {
+        a.registrata = true; insalate.push(a);
+        const testa = a.voce;
+        a.mista = !!a.cp.ric;
+        if (!a.mista && testa.come === 'porzione') rimisuraV(testa, (IN_INSALATA[testa.cibo] || 60) * q);
+        a.membri.push(testa);
+      }
+      for (const v of trovate) {
+        const c = PER_ID[v.cibo];
+        const detto = v.come !== 'porzione';
+        if (!detto && a.messe.has(v.cibo)) continue;   // «un'insalata con insalata, carote…»
+        a.messe.add(v.cibo);
+        if (a.mista && c.cat === 'verdura' && v.cibo !== 'olio') {
+          // «insalata mista con carote e cetrioli»: dentro c'è quello che dice (la foglia di base resta, se non ne nomina
+          // una). Con tonno o mozzarella soltanto, invece, è l'insalata mista più quelli.
+          a.mista = false;
+          const testa = a.voce;
+          const i = voci.indexOf(testa);
+          if (i >= 0) voci.splice(i, 1);
+          a.membri.splice(a.membri.indexOf(testa), 1);
+          if (!c.insalata) {
+            const base = rimisuraV(Object.assign({}, testa, { cibo: 'insalata' }), IN_INSALATA.insalata * q);
+            voci.push(base); daPezzo.set(base, daPezzo.get(testa)); farciti.add(base);
+            a.base = base; a.membri.push(base);
+          } else a.senzaBase = true;
+        }
+        if (v.cibo === 'olio' || v.cibo === 'condimento_insalata') {
+          // «con olio e aceto»: il suo condimento (poco olio); con i grammi detti, quelli
+          a.condito = true;
+          if (!detto) Object.assign(v, misura(PER_ID.condimento_insalata, null, null, q, v.testo), { pasto: v.pasto });
+        } else if (c.insalata && c.cat === 'verdura' && a.base && !a.senzaBase) {
+          const i = voci.indexOf(a.base);
+          if (i >= 0) voci.splice(i, 1);
+          a.membri.splice(a.membri.indexOf(a.base), 1);
+          a.senzaBase = true;
+          if (!detto) rimisuraV(v, (IN_INSALATA[v.cibo] || 60) * q);
+        } else if (!detto) rimisuraV(v, (IN_INSALATA[v.cibo] || (IN_INSALATA[c.cat] ? Math.min(c.d, IN_INSALATA[c.cat]) : c.d)) * q);
+        a.membri.push(v); voci.push(v); farciti.add(v);
+      }
+      return true;
+    }
+    // centrifughe: il bicchiere si divide fra le cose dette, ognuna col suo succo (limone: un tocco)
+    for (const a of centrifughe) {
+      const parti = a.membri.filter(v => voci.includes(v));
+      const veri = parti.filter(v => v.cibo !== 'limone');
+      if (!veri.length) continue;
+      const testa = a.voce;
+      const i = voci.indexOf(testa);
+      if (i >= 0) voci.splice(i, 1);
+      for (const v of parti) if (v.cibo === 'limone' && v.come !== 'peso' && v.come !== 'grammi') rimisuraV(v, 10 * a.quota);
+      const fissi = veri.filter(v => v.come === 'peso' || v.come === 'grammi');
+      const liberi = veri.filter(v => !fissi.includes(v));
+      const resta = Math.max(0, testa.g - fissi.reduce((s, v) => s + v.g, 0) - parti.filter(v => v.cibo === 'limone').reduce((s, v) => s + v.g, 0));
+      for (const v of liberi) {
+        const id = SUCCO_DI[v.cibo] && PER_ID[SUCCO_DI[v.cibo]] ? SUCCO_DI[v.cibo] : v.cibo;
+        Object.assign(v, misura(PER_ID[id], Math.max(1, Math.round(resta / liberi.length)), 'g', 1, v.testo), { pasto: testa.pasto, come: 'ricetta' });
+      }
+    }
+    // insalate: il condimento (poco olio, aceto e sale) a parte, se non l'ha già detto e non l'ha mangiata scondita
+    if (!opz.dentroRicetta && !scondita) {
+      const condisci = (dopo, q) => {
+        const j = voci.indexOf(dopo);
+        if (j < 0) return;
+        const c = Object.assign(misura(PER_ID.condimento_insalata, null, null, q, dopo.testo), { pasto: dopo.pasto, condimento: true });
+        voci.splice(j + 1, 0, c);
+      };
+      const fatte = new Set();
+      for (const a of insalate) {
+        a.membri.forEach(v => fatte.add(v));
+        const qui = a.membri.filter(v => voci.includes(v));
+        const detto = voci.some(w => (w.cibo === 'olio' || w.cibo === 'condimento_insalata') && qui.length && w.pasto === qui[0].pasto);
+        if (!a.condito && !detto && qui.length) condisci(qui[qui.length - 1], a.quota);
+      }
+      for (const v of voci.slice()) {
+        const c = PER_ID[v.cibo];
+        if (!c || !c.insalata || v.sconosciuto || fatte.has(v) || farciti.has(v)) continue;
+        if (voci.some(w => (w.cibo === 'olio' || w.cibo === 'condimento_insalata') && w.pasto === v.pasto)) continue;
+        condisci(v, c.ric ? v.g / c.d : (v.n && v.n > 1 && v.come === 'pezzi' ? v.n : 1));
+      }
     }
     // «hamburger con patatine», «kebab e patatine»: lì le patatine sono quelle fritte, non quelle del sacchetto
     if (voci.some(v => /^(hamburger|kebab|cotoletta|bastoncini|pizza)/.test(v.cibo) || (PER_ID[v.cibo] || {}).panino || (PER_ID[v.cibo] || {}).pizza || /^(big_mac|mc_|mcchicken|filet_o_fish|whopper|double_whopper)/.test(v.cibo))) {
@@ -599,7 +735,9 @@
       for (let i = voci.length - 1; i >= 0; i--) if (voci[i].cibo === 'sushi' && voci[i].come === 'porzione') voci.splice(i, 1);
     }
     const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
-    return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, giornoDetto, avvisi, testo, saltati,
+    // «stanotte» detto la mattina dopo è la notte di ieri: lo decide l'app, che sa che ore sono
+    const notte = giorno === 0 && / (stanotte|questa notte) /.test(t);
+    return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, giornoDetto, notte, avvisi, testo, saltati,
       ricette: ricette.map(r => ({ nome: r.nome, q: r.q, fette: r.fette, tot: r.tot, assunto: r.assunto, intera: r.intera, n: r.voci.length })) };
   }
 
@@ -1187,7 +1325,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 6, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 7, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
