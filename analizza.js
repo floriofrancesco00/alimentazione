@@ -269,6 +269,13 @@
     return migliore;
   }
 
+  // grammi di una farcitura in un panino (per categoria) e dei condimenti su una pizza intera da 330 g (03/12/2026 sera)
+  const FARCITURA = { salumi: 50, carne: 100, pesce: 50, latticini: 30, verdura: 25, condimenti: 15, uova: 50,
+    mozzarella: 60, mozzarella_bufala: 60, mozzarella_light: 60, burrata: 60, stracciatella: 40, stracchino: 40, squacquerone: 40 };
+  const SU_PIZZA = { salumi: 40, carne: 50, pesce: 40, latticini: 40, verdura: 40, condimenti: 10, uova: 50, snack: 60,
+    rucola: 15, olive: 15, acciughe: 10, pomodori_secchi: 25, carciofini: 30, nduja: 20, cipolla: 30, pomodorini: 50,
+    parmigiano: 10, grana_padano: 10, patatine_fritte: 60, patatine_sacchetto: 60, cime_rapa: 50, fiori_zucca: 30, olio: 5 };
+
   // ------------------------------------------------------------------ una frase
   function analizza(frase, opz) {
     opz = opz || {};
@@ -283,6 +290,25 @@
         if (dopo && dopo !== 'di' && (SINGOLE.has(rad(dopo)) || INDICE.has(rad(dopo)))) return m;
         return ' ' + ((numero(n) || 1) + 0.5) + ' ' + (u || '');
       });
+
+    // panini e pizze (03/12/2026 sera)
+    // «pizza ai 4 formaggi», «quattro stagioni»: il numero fa parte del nome (erano quattro pizze)
+    t = t.replace(/ (?:4|quattro) (formaggi|stagioni) /g, ' quattro$1 ');
+    // «delle fette di formaggio», «qualche fetta di pomodoro»: più d'una
+    t = t.replace(/ (?:delle|alcune|qualche) fett[ae] /g, ' 2 fette ');
+    // «un pezzo di pizza» è una fetta, non la pizza intera
+    t = t.replace(/ pezz(o|i) (di|della|delle|dalla) (?=pizz)/g, (m, n, d) => ' fett' + (n === 'o' ? 'a' : 'e') + ' ' + d + ' ');
+    // «del formaggio un po' fuso»: com'è il formaggio, non un fuso di pollo
+    t = t.replace(/ (formaggi?o?|sottilett[ae]|cheddar|mozzarell[ae]|scamorz[ae]|provol[ae]|fontina|emmental) (?:(?:un )?po |leggermente |appena |ben |tutto |tutta )?(?:fus[oaie]|sciolt[oaie]|filante|filanti|fondente|squagliat[oaie]) /g, ' $1 ');
+    // «un doppio cheeseburger»: un panino, non due
+    t = t.replace(/ (?:doppio|double) (?:cheese ?burger|chesburger|hamburger|burger|smash ?burger) /g, ' doppiocheeseburger ')
+      .replace(/ (?:doppio|double) whopper /g, ' doublewhopper ');
+    // «la pizza che ha fatto mia madre ieri sera», «pizza fatta in casa», «la pizza di mia madre»: la pizza di casa, in
+    // teglia, a fette più grandi. Il giorno in cui è stata fatta non è quello in cui la mangia. Una ricetta vera («pizza
+    // fatta in casa con 500 g di farina…») resta una ricetta.
+    t = t.replace(new RegExp(' (pizz[ae]) (?:(?:avanzat|rimast)[aoie] )?(?:che (?:ha|aveva|avevo|ho|abbiamo|avevamo) (?:fatto|preparato|cucinato)(?: ' + FATTA_DA + ')?' +
+      '|(?:fatt|preparat|cucinat)[ae] (?:da |a )?' + FATTA_DA + '|(?:di|della|dalla|da|a) ' + FATTA_DA + ')(?: ' + P_GIORNO + ')?(?= )', 'g'),
+      (m, pz, off, tutto) => (/^ con (?:\d|un |una |mezz)/.test(tutto.slice(off + m.length)) ? m : ' pizzacasalinga'));
 
     // ricette dette (01/12/2026): «mezza torta salata fatta con una scamorza, 3 uova, 230 g di pasta sfoglia…»: gli
     // ingredienti sono della torta intera, e lui ne ha mangiato una parte
@@ -363,17 +389,18 @@
     let pastoOra = null;
     const chiudi = (sep) => {
       if (corrente.parole.length) pezzi.push(corrente);
-      corrente = { parole: [], pasto: pastoOra, dopoCon: CON.has(sep), dopoE: sep === 'e' };
+      corrente = { parole: [], pasto: pastoOra, dopoCon: CON.has(sep), dopoE: sep === 'e' || sep === 'ed',
+        dopoVirgola: sep === ',' || sep === '+' };
     };
     for (let i = 0; i < parole.length; i++) {
       const p = parole[i];
-      if (/^¤\d+$/.test(p)) { chiudi(','); pezzi.push({ parole: [], pasto: pastoOra, ricetta: +p.slice(1) }); continue; }
+      if (/^¤\d+$/.test(p)) { chiudi('¤'); pezzi.push({ parole: [], pasto: pastoOra, ricetta: +p.slice(1) }); continue; }
       if (incollate[i]) {
         corrente.parole.push({ p: parole.slice(i, incollate[i].fine).join(' '), r: '#' + incollate[i].c.id, incollata: incollate[i].c });
         i = incollate[i].fine - 1;
         continue;
       }
-      if (/^§\d$/.test(p)) { pastoOra = PASTI[+p[1]]; chiudi(','); corrente.pasto = pastoOra; continue; }
+      if (/^§\d$/.test(p)) { pastoOra = PASTI[+p[1]]; chiudi('§'); corrente.pasto = pastoOra; continue; }
       if (NEGA.has(p)) { chiudi(','); corrente.negato = true; continue; }
       if (SEPARATORI.has(p)) {
         // «e» dentro un numero o fra due misure («un etto e mezzo» è già fatto): qui separa sempre
@@ -390,6 +417,9 @@
     // il piatto che ha appena preso un ingrediente: «zuppa con orzo perlato e farro», «piadina con crudo e squacquerone»
     // (03/12/2026): anche dopo «e» il piatto continua a prendere i suoi ingredienti
     let piattoAperto = null;
+    // il panino o la pizza che sta prendendo farcitura e condimenti (03/12/2026 sera), e il pezzo di frase di ogni voce
+    let aperto = null;
+    const daPezzo = new Map();
     for (let k = 0; k < pezzi.length; k++) {
       const pz = pezzi[k];
       if (pz.negato) continue;
@@ -409,10 +439,11 @@
         }
         continue;
       }
-      for (const v of trovate) v.pasto = pz.pasto || pastoUnico || (pastiTrovati.length ? pastiTrovati[0].pasto : null);
+      for (const v of trovate) { v.pasto = pz.pasto || pastoUnico || (pastiTrovati.length ? pastiTrovati[0].pasto : null); daPezzo.set(v, k); }
       // «pizza con la bufala», «panino con la bresaola»: dopo «con» il primo alimento decide
       const prima = voci[voci.length - 1];
       const cpPrima = prima && PER_ID[prima.cibo];
+      if (farcisci(pz, k, trovate, prima, cpPrima)) { piattoAperto = null; continue; }
       // dopo «e» solo un piatto con la ricetta (o una zuppa che ha appena preso qualcosa): «una pizza e una mozzarella»
       // restano due cose
       const eAperto = pz.dopoE && cpPrima && ((piattoAperto && piattoAperto === prima) || cpPrima.ric);
@@ -449,8 +480,100 @@
       piattoAperto = null;
       voci.push(...trovate);
     }
+    // ---------------------------------------------------------------- panini e pizze (03/12/2026 sera)
+    // «un cheeseburger con due fette di pane, hamburger, due fette di formaggio, pomodoro e maionese»: era il
+    // cheeseburger intero PIÙ ogni ingrediente (il doppio). «Una fetta di pizza con pomodori secchi e mozzarella»: i
+    // pomodori secchi sparivano e la mozzarella era una mozzarella intera in più.
+    // - pizza: quello che c'è già in ogni pizza (mozzarella, pomodoro, olio) non si conta; il resto è un condimento con
+    //   i grammi tipici di una pizza intera, in proporzione al pezzo mangiato (una fetta prende un quarto);
+    // - panino col suo ricettario (cheeseburger, toast, piadina…): quello che c'è già non si conta, il resto si aggiunge
+    //   coi grammi di una farcitura (non la porzione da piatto: 30 g di formaggio, non 40; 25 g di verdura, non 200);
+    // - se nomina il pane, il panino lo sta descrivendo tutto: valgono solo le cose che dice, coi grammi della ricetta
+    //   quando non li dice;
+    // - «panino con…» e «hamburger con pane, …»: il pane più le cose dette, coi grammi di una farcitura.
+    // Dopo «con» la lista continua con «,» ed «e»; un «un/una» apre un'altra cosa («una pizza con la bufala, una birra»).
+    function farcisci(pz, k, trovate, prima, cp) {
+      const art = /^(un|una|uno)$/.test((pz.parole[0] || {}).p || '');
+      if (aperto && !(k === aperto.k + 1 && (pz.dopoE || pz.dopoVirgola) && pz.pasto === aperto.pzPasto)) aperto = null;
+      if (!aperto) {
+        if (!prima || prima.sconosciuto || !cp || daPezzo.get(prima) !== k - 1 || pz.pasto !== pezzi[k - 1].pasto) return false;
+        const tipo = cp.pizza ? 'pizza' : cp.panino || prima.cibo === 'panino_crudo' ? 'panino' : /^(hamburger|hamburger_pollo|cotoletta)$/.test(prima.cibo) ? 'carne' : null;
+        if (!tipo) return false;
+        // senza «con» si apre solo un panino detto col nome («panino con prosciutto e mozzarella»: il «con» è nel nome)
+        if (!pz.dopoCon && !(tipo !== 'carne' && (pz.dopoE || pz.dopoVirgola) && /\b(con|col|coi)\b/.test(prima.testo || '') && !art)) return false;
+        aperto = { tipo, voce: prima, cp, pzPasto: pz.pasto, descritto: false, ass: [], debole: !pz.dopoCon,
+          // più panini, più farcitura; due fette di pane fanno un panino
+          quota: tipo === 'pizza' ? prima.g / (cp.ric ? cp.d : 330) : cp.ric ? prima.g / cp.d :
+            /^fett/.test(prima.unita || '') ? Math.max(1, (prima.n || 1) / 2) : (prima.n || 1), messe: new Set() };
+        // «panino con…»: il panino è il pane
+        if (prima.cibo === 'panino_crudo' && /^panin[oi]$/.test(prima.paroleNome)) {
+          Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto: prima.pasto, paroleNome: 'panino' });
+          Object.assign(aperto, { cp: PER_ID.pane, descritto: true, quota: prima.n || 1 });
+        }
+      } else if (art && !aperto.descritto) { aperto = null; return false; }
+      const a = aperto;
+      const pane = v => (PER_ID[v.cibo] || {}).cat === 'cereali' && /^(pane|pancarre|piadina|wrap|pan_|focaccia)/.test(v.cibo);
+      const va = v => {
+        const c = PER_ID[v.cibo];
+        if (v.sconosciuto || !c) return false;
+        if (a.tipo === 'pizza') return pz.dopoCon ? !/^(bevande|dolci|frutta|integratori|piatti)$/.test(c.cat) || /^patatine/.test(v.cibo)
+          : /^(salumi|latticini|condimenti|carne|pesce|verdura|uova)$/.test(c.cat) || /^patatine/.test(v.cibo);
+        if (pane(v)) return true;
+        if (a.debole) return /^(salumi|latticini|condimenti|verdura)$/.test(c.cat);
+        // le patatine accanto al panino sono un contorno, non una farcitura
+        return /^(salumi|latticini|condimenti|carne|pesce|verdura|uova)$/.test(c.cat) || (pz.dopoCon && !/^(bevande|dolci|frutta|integratori|snack)$/.test(c.cat));
+      };
+      if (!trovate.length || !trovate.every(va)) { aperto = null; return false; }
+      // la carne («un hamburger con…») diventa un panino solo se c'è il pane
+      if (a.tipo === 'carne' && !a.descritto) {
+        if (!trovate.some(pane)) { aperto = null; return false; }
+        a.descritto = true; a.cp = { ric: [] };
+      }
+      a.k = k;
+      const ric = a.cp.ric || [];
+      const grammiRic = v => {
+        const c = PER_ID[v.cibo];
+        const r = ric.find(([id]) => id === v.cibo) || (pane(v) ? ric.find(([id]) => pane({ cibo: id })) : null) ||
+          ric.find(([id]) => (PER_ID[id] || {}).cat === c.cat && !/^(verdura|condimenti)$/.test(c.cat));
+        return r ? r[1] * a.quota : null;
+      };
+      const rimisura = (v, g) => Object.assign(v, misura(PER_ID[v.cibo], Math.max(1, Math.round(g)), 'g', 1, v.testo), { pasto: v.pasto, come: 'ricetta' });
+      const detto = v => v.come !== 'porzione';
+      for (const v of trovate) {
+        const c = PER_ID[v.cibo];
+        // detto due volte senza quantità («delle fette di formaggio, del formaggio fuso»): è lo stesso
+        if (!detto(v) && a.messe.has(v.cibo)) continue;
+        a.messe.add(v.cibo);
+        if (a.tipo === 'pizza') {
+          // c'è già in ogni pizza (e nel suo ricettario)
+          if (/^(mozzarella|mozzarelline|passata|sugo_pronto|pomodori|olio|senza_calorie|basilico|origano)$/.test(v.cibo) || ric.some(([id]) => id === v.cibo)) continue;
+          if (v.cibo === 'patatine_sacchetto' && !detto(v)) v.cibo = 'patatine_fritte';   // sulla pizza sono fritte
+          if (!detto(v)) rimisura(v, (SU_PIZZA[v.cibo] || SU_PIZZA[c.cat] || Math.min(c.d, 40)) * a.quota);
+          voci.push(v);
+          continue;
+        }
+        if (pane(v) && !a.descritto && ric.length) {
+          // nomina il pane: il panino lo sta descrivendo lui. Il panino col ricettario esce, tornano le cose già dette.
+          const i = voci.indexOf(a.voce);
+          if (i >= 0) voci.splice(i, 1);
+          a.descritto = true;
+          for (const w of a.ass) { if (!detto(w)) rimisura(w, grammiRic(w) || Math.min(PER_ID[w.cibo].d, FARCITURA[PER_ID[w.cibo].cat] || 1e9)); voci.push(w); }
+          a.ass = [];
+        }
+        if (!a.descritto && ric.length && (ric.some(([id]) => id === v.cibo) || (/^(latticini|carne|salumi)$/.test(c.cat) && ric.some(([id]) => (PER_ID[id] || {}).cat === c.cat)))) {
+          a.ass.push(v);   // c'è già nel panino (o lo sostituisce: un formaggio al posto della sottiletta)
+          continue;
+        }
+        if (!detto(v)) {
+          const g = (a.descritto && grammiRic(v)) || (FARCITURA[v.cibo] || (FARCITURA[c.cat] ? Math.min(c.d, FARCITURA[c.cat]) : 0)) * a.quota;
+          if (g) rimisura(v, g);
+        }
+        voci.push(v);
+      }
+      return true;
+    }
     // «hamburger con patatine», «kebab e patatine»: lì le patatine sono quelle fritte, non quelle del sacchetto
-    if (voci.some(v => /^(hamburger|hamburger_panino|kebab|cotoletta|bastoncini|pizza)$/.test(v.cibo))) {
+    if (voci.some(v => /^(hamburger|kebab|cotoletta|bastoncini|pizza)/.test(v.cibo) || (PER_ID[v.cibo] || {}).panino || (PER_ID[v.cibo] || {}).pizza || /^(big_mac|mc_|mcchicken|filet_o_fish|whopper|double_whopper)/.test(v.cibo))) {
       for (const v of voci) {
         if (v.cibo === 'patatine_sacchetto' && v.come === 'porzione') {
           const pasto = v.pasto;
@@ -522,18 +645,21 @@
     }
     return t;
   }
+  const FATTA_DA = '(?:mia madre|mia mamma|mamma|mia nonna|nonna|mio padre|papa|mia zia|zia|in casa|casa)';
   const P_GIORNO = '(?:l )?(?:altro ?ieri|avantieri|ieri)(?: (?:sera|a cena|a pranzo|mattina|pomeriggio|notte|a colazione))?';
   const RIMANDI = [
     // «che ho mangiato anche ieri sera», «che avevo fatto ieri», «come ho fatto ieri», «uguale a ieri»
     new RegExp(' (?:che|come|quell[aoie] che|quello che|cio che) (?:(?:la|lo|li|le|l|mi|ci|ne|io|mia madre|mamma) )*(?:(?:ho|avevo|abbiamo|avevamo|ha|aveva|e|era|sono|ero) )?(?:(?:gia|anche|pure|sempre) )*(?:\\w+ )?(?:(?:anche|pure|gia) )*' + P_GIORNO + ' ', 'g'),
     new RegExp(' (?:come|uguale a|uguale di|uguali a|stess[aoie] di|stess[aoie] cosa di|identic[aoie] a|tale e quale a) ' + P_GIORNO + ' ', 'g'),
     // «avanzata da ieri», «rimasta di ieri», «quella di ieri sera», «la torta di ieri»
-    new RegExp(' (?:(?:avanzat[aoie]|rimast[aoie]|avanzi|quell[aoie]|quello|stess[aoie]) )?(?:da|di|dal|della|dalla|del) ' + P_GIORNO + ' ', 'g')
+    new RegExp(' (?:(?:avanzat[aoie]|rimast[aoie]|avanzi|quell[aoie]|quello|stess[aoie]) )?(?:da|di|dal|della|dalla|del) ' + P_GIORNO + ' ', 'g'),
+    // «la pizza avanzata ieri sera» (03/12/2026 sera)
+    new RegExp(' (?:avanzat[aoie]|rimast[aoie]|avanzi) ' + P_GIORNO + ' ', 'g')
   ];
   function togliRimandi(t) {
     // senza un altro alimento o un giorno detto prima, «ieri sera la pizza» resta ieri: si tolgono solo i rimandi che
     // seguono qualcosa (il primo token non può essere un rimando)
-    RIMANDI.forEach((re, i) => { t = t.replace(re, (m, ...r) => (i === 2 && r[r.length - 2] === 0 ? m : ' ')); });
+    RIMANDI.forEach((re, i) => { t = t.replace(re, (m, ...r) => (i >= 2 && r[r.length - 2] === 0 ? m : ' ')); });
     return t;
   }
 
