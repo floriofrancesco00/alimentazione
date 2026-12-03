@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.03-1405';
-  const NOVITA = 'Centrifughe ed estratti, insalate col condimento (poco olio), carote e cetrioli da soli o in insalata mista, spuntino di mezzanotte con un nome nuovo ogni giorno, whey 60 g e creatina 6,8 g fissi, e «Aggiorna le voci vecchie» per rileggere le frasi già salvate in un tocco';
+  const VERSIONE = '2026.12.03-2336';
+  const NOVITA = 'La zuppa di ieri sera è solo la zuppa Knorr da 250 g (niente più orzo e farro a parte); zuppe, minestre, brodi, crostini, poke e insalate descritte si leggono giuste';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -206,6 +206,29 @@
     if (!stato.mezzanotte0212) {
       for (const v of stato.voci) if (v.d === '2026-12-02' && v.cibo === 'panettone') { v.pasto = 'mezzanotte'; cambiato = true; }
       stato.mezzanotte0212 = true;
+    }
+    // 03/12/2026 sera, sua richiesta: la cena del 02/12 era solo la zuppa tradizionale Knorr, 250 g (d'orzo e farro).
+    // L'interprete di allora aveva contato a parte orzo e farro crudi (circa 550 kcal). Una volta sola.
+    if (!stato.zuppa0212) {
+      const ieri = v => v.d === '2026-12-02';
+      const gids = new Set(stato.voci.filter(v => ieri(v) && (v.cibo === 'orzo' || v.cibo === 'farro') && (/zupp/i.test(v.testo || '') || v.pasto === 'cena')).map(v => v.gid));
+      const cz = A.cibo('zuppa_knorr');
+      const sue = stato.voci.filter(v => ieri(v) && gids.has(v.gid));
+      const via = new Set(sue.filter(v => v.cibo === 'orzo' || v.cibo === 'farro').map(v => v.id));
+      if (cz && via.size) {
+        // una zuppa sola: quella già salvata, se c'è, altrimenti una nuova al posto dell'orzo
+        let z = sue.find(v => !via.has(v.id) && (A.cibo(v.cibo) || {}).zuppa);
+        if (!z) {
+          const m = sue.find(v => via.has(v.id));
+          z = Object.assign({}, m, { id: 'zuppa' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t: (m.t || 0) + 1, pezzo: 'zuppa tradizionale Knorr' });
+          stato.voci.push(z);
+        }
+        Object.assign(z, { cibo: 'zuppa_knorr', nome: cz.n, come: 'peso', unita: 'g', misura: 1, scelto: true });
+        rifaiVoceFissa(z, 250);
+        stato.voci = stato.voci.filter(v => !via.has(v.id));
+        cambiato = true;
+      }
+      stato.zuppa0212 = true;
     }
     if (cambiato) scrivi();
   })();

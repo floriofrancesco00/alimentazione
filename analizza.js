@@ -276,6 +276,11 @@
     crescione: 30, pomodori: 60, pomodorini: 60, carote: 40, cetrioli: 50, finocchio: 60, peperoni: 40, cipolla: 15, cipollotto: 15,
     ravanelli: 30, sedano: 30, mais: 30, olive: 15, mozzarella: 60, mozzarelline: 50, feta: 40, tonno: 50, tonno_olio: 50,
     verdura: 50, legumi: 60, pesce: 60, latticini: 40, uova: 50, secca: 10, carne: 80, salumi: 40, frutta: 60 };
+  // la testa di una zuppa nella frase, e quello che dentro una zuppa non è un piatto a parte (03/12/2026 sera)
+  const ZUPPA_TESTA = '(?:zupp[ae]|minestr[ae]|minestrone|vellutat[ae])(?: (?:tradizional[ei]|knorr|star|pront[ae]|confezionat[ae]|' +
+    'del contadino|contadina|calda|surgelat[ae]|in brick|di legumi|di cereali|ai cereali|di verdure))*|passat[oi] di verdur[ae]';
+  const INSALATA_TESTA = '(?:insalat[ae](?: mist[ae])?|insalatona)';
+  const DENTRO_ZUPPA = new Set(['orzo', 'farro', 'quinoa', 'couscous', 'riso', 'pasta', 'avena']);
   const SUCCO_DI = { carote: 'succo_carota', mela: 'succo_mela', arancia: 'succo_arancia', ananas: 'succo_ananas', pompelmo: 'succo_pompelmo' };
   // grammi di una farcitura in un panino (per categoria) e dei condimenti su una pizza intera da 330 g (03/12/2026 sera)
   const FARCITURA = { salumi: 50, carne: 100, pesce: 50, latticini: 30, verdura: 25, condimenti: 15, uova: 50,
@@ -312,6 +317,27 @@
     t = t.replace(/ (formaggi?o?|sottilett[ae]|cheddar|mozzarell[ae]|scamorz[ae]|provol[ae]|fontina|emmental) (?:(?:un )?po |leggermente |appena |ben |tutto |tutta )?(?:fus[oaie]|sciolt[oaie]|filante|filanti|fondente|squagliat[oaie]) /g, ' $1 ');
     // «centrifuga di carota, mela e zenzero», «insalata mista di lattuga e carote»: quello che c'è dentro (03/12 sera)
     t = t.replace(/ (centrifuga|centrifughe|centrifugato|centrifugati|estratto|estratti|insalata mista|insalate miste|insalatona) (?:a base di|fatt[ao] (?:con|di)|di|d|alla|al|ai|alle|allo) /g, ' $1 con ');
+    // zuppe (03/12/2026 sera): «zuppa tradizionale Knorr composta da orzo perlato e farro», «a base di», «con dentro»,
+    // «, era di orzo e farro», «zuppa Knorr di orzo e farro»: dicono com'è fatta la zuppa. Erano una ricetta di casa
+    // (orzo 80 g + farro 80 g crudi, 552 kcal) o piatti a parte. Diventano «con», e la zuppa li assorbe. Resta una
+    // ricetta di casa solo se gli ingredienti hanno i grammi («zuppa fatta con 200 g di lenticchie e 100 g di farro»).
+    // «minestra in brodo con la pastina», «brodo di pollo con i tortellini»: il piatto che c'è già
+    t = t.replace(/ (?:una )?minestr(?:a|ina) in brodo(?: con (?:la |le |dei |delle )?(?:pastina|stelline|anellini|ditalini|pasta))? /g, ' pastina in brodo ')
+      .replace(/ brodo(?: di (?:pollo|carne|gallina|manzo|cappone|verdure))? con (?:i |dei |qualche )?(tortellini|cappelletti|passatelli) /g, ' $1 in brodo ');
+    t = t.replace(new RegExp(' (' + ZUPPA_TESTA + '|' + INSALATA_TESTA + ')((?: (?:da |di )?\\d+(?:[.,]\\d+)? ?(?:g|gr|grammi|ml))?)(?: ,)? (?:che )?(?:(?:era|erano|e|sono) )?' +
+      '(a base di|con dentro|(?:fatt|preparat|compost|realizzat|cucinat)[aoie] (?:con|di|da|a base di)|di|d|ai|al|alla|alle|allo)(?= )', 'g'), (m, z, q, conn, off, tutto) => {
+      const insalata = /^insalat/.test(z);
+      // «zuppa di pesce», «insalata di riso»: è il suo nome
+      if (!/ /.test(conn) && (insalata || !/ (tradizional|knorr|star|pront|confezionat|contadin|surgelat|brick)/.test(' ' + z))) return m;
+      let resto = tutto.slice(off + m.length).split(/ (?:\.|;|poi|dopo|inoltre|infine|colazione|pranzo|cena|spuntino|merenda) /)[0];
+      resto = resto.replace(/(?: ,)? (?:da |di |circa |sono |erano )?\d+(?:[.,]\d+)? ?(?:g|gr|grammi|ml|cl)?(?: (?:di zuppa|in tutto|totali))? *$/, ' ');
+      if (/\d/.test(resto)) return m;   // ingredienti coi grammi: una zuppa fatta in casa
+      return ' ' + z + q + ' con';
+    });
+    // dentro un'insalata «pomodori e mozzarella» sono due cose della lista, non una caprese in più (03/12/2026 sera)
+    if (/ insalat/.test(t)) t = t.replace(/ (insalat[a-z]* (?:[^ ]+ ){0,10}?)(pomodor[a-z]*) e (?:la |le )?(mozzarell[a-z]*) /g, ' $1$2 , $3 ');
+    // «un poke a base di riso, salmone e avocado», «una pasta a base di pomodoro»: dice com'è fatto
+    t = t.replace(/ a base (?:di|d) /g, ' con ');
     // «insalata di carote»: una parola sola (la lista «insalata carote» invece sono due cose)
     t = t.replace(/ insalat[ae] (?:di|d|coi|con i|con le) (pomodor|carot|finocch|cetriol)[a-z]* /g, (m, x) => ' insalata' + { pomodor: 'pomodori', carot: 'carote', finocch: 'finocchi', cetriol: 'cetrioli' }[x] + ' ')
       .replace(/ insalatapomodori(?= )/g, m => m).replace(/ insalata di pomodorini /g, ' insalatapomodorini ');
@@ -465,7 +491,10 @@
       if (farcisci(pz, k, trovate, prima, cpPrima)) { piattoAperto = null; continue; }
       // dopo «e» solo un piatto con la ricetta (o una zuppa che ha appena preso qualcosa): «una pizza e una mozzarella»
       // restano due cose
-      const eAperto = pz.dopoE && cpPrima && ((piattoAperto && piattoAperto === prima) || cpPrima.ric);
+      // dopo la virgola solo il piatto che sta già prendendo i suoi ingredienti, e non se riparte con «un/una»:
+      // «minestrone con patate, carote e zucchine» (03/12/2026 sera) contava carote e zucchine a parte
+      const eAperto = (pz.dopoE && cpPrima && ((piattoAperto && piattoAperto === prima) || cpPrima.ric)) ||
+        (pz.dopoVirgola && piattoAperto && piattoAperto === prima && !/^(un|una|uno|poi)$/.test((pz.parole[0] || {}).p || ''));
       if ((pz.dopoCon || eAperto) && prima && !prima.sconosciuto) {
         const cp = cpPrima;
         if (pz.dopoCon && /^(pasticcino|biscotti|torta)$/.test(prima.cibo) && trovate.every(v => v.cibo === 'mandorle')) {
@@ -478,14 +507,16 @@
           const pasto = prima.pasto;
           Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto, paroleNome: 'panino' });
         } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || cp.cat === 'piatti')) {
-          const ingredienti = new Set((cp.ric || []).map(([id]) => id));
+          const ingredienti = new Set((cp.ric || []).flatMap(([id]) => [id, (PER_ID[id] || {}).crudo].filter(Boolean)));
           const insalata = /^insalata/.test(cp.id);
           // un piatto con la ricetta assorbe solo i suoi ingredienti: «minestrone con parmigiano» (02/12/2026) perdeva il
           // parmigiano, che nel minestrone non c'è. Senza ricetta (pizza, focaccia, piadina…) vale ancora la regola larga.
           // una zuppa assorbe i cereali, i legumi e le verdure detti dopo «con»: «250 g di zuppa con orzo perlato e farro»
           // (03/12/2026) erano 80 g di orzo crudo e 80 di farro in più, 550 kcal
-          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || (pz.dopoCon && !insalata && !cp.ric && !cp.zuppa && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
-            (cp.zuppa && ['cereali', 'legumi', 'verdura'].includes((PER_ID[v.cibo] || {}).cat)) ||
+          const generico = v => cp.zuppa && /^(?:(?:dei|di|i|e) )?(cereali|legumi|cereali misti|legumi misti|spezie|erbe|erbe aromatiche)$/.test((v.testo || '').trim());
+          const dentro = v => generico(v) || !v.sconosciuto && (ingredienti.has(v.cibo) || (pz.dopoCon && !insalata && !cp.ric && !cp.zuppa && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
+            // (non il pane: «minestrone e pane» perdeva il pane, 03/12/2026 sera)
+            (cp.zuppa && (DENTRO_ZUPPA.has(v.cibo) || ['legumi', 'verdura'].includes((PER_ID[v.cibo] || {}).cat))) ||
             // un formaggio al posto di quello della ricetta: «piadina con crudo e squacquerone» (la ricetta dice stracchino)
             ((PER_ID[v.cibo] || {}).cat === 'latticini' && [...ingredienti].some(i => (PER_ID[i] || {}).cat === 'latticini')) ||
             (pz.dopoCon && (cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
@@ -498,6 +529,33 @@
       }
       piattoAperto = null;
       voci.push(...trovate);
+    }
+    // ---------------------------------------------------------------- zuppe (03/12/2026 sera)
+    // «zuppa Knorr orzo perlato e farro 250 g», «una zuppa Knorr, orzo e farro»: il cereale o il legume subito dopo una
+    // zuppa (senza «un/una» davanti) dice com'è fatta, non è un altro piatto; i grammi detti per lui sono della zuppa.
+    for (let i = 0; i < voci.length; i++) {
+      const z = voci[i], cz = PER_ID[z.cibo];
+      if (!cz || !cz.zuppa || z.sconosciuto) continue;
+      while (i + 1 < voci.length) {
+        const v = voci[i + 1], c = PER_ID[v.cibo];
+        // «… orzo, farro e legumi»: le parole generiche dentro una zuppa
+        const generica = v.sconosciuto && /^(?:(?:dei|dai|di|e) )?(legumi|cereali|legumi misti|cereali misti|spezie|erbe|erbe aromatiche)$/.test((v.testo || '').trim());
+        // «… orzo e farro, 250 grammi di zuppa»: la stessa zuppa detta di nuovo coi grammi
+        const doppia = c && c.zuppa && daPezzo.get(v) === daPezzo.get(z);
+        const ancora = doppia || c && c.zuppa && /^[\d.,\s]*(?:g|gr|grammi)?\s*(?:di )?(?:zupp[ae]|minestr[ae])$/.test((v.testo || '').trim());
+        if (!generica && (!c || v.sconosciuto || v.pasto !== z.pasto || !(DENTRO_ZUPPA.has(v.cibo) || c.cat === 'legumi' || ancora))) break;
+        const kz = daPezzo.get(z), kv = daPezzo.get(v);
+        if (kz === undefined || kv === undefined || kv - kz > 3) break;
+        // «una zuppa e poi 80 g di riso»: coi suoi grammi (che non sono quelli della zuppa) è un piatto a parte
+        if (!ancora && !generica && (v.come === 'peso' || v.come === 'grammi') && !(v.g >= 100 && v.g <= 800 && !(z.come === 'peso' || z.come === 'grammi'))) break;
+        if (kv !== kz && /^(un|una|uno|poi)$/.test((pezzi[kv].parole[0] || {}).p || '')) break;
+        const gv = v.come === 'peso' || v.come === 'grammi', gz = z.come === 'peso' || z.come === 'grammi';
+        if (gv && !gz && v.g >= 100 && v.g <= 800) {
+          const pasto = z.pasto;
+          Object.assign(z, misura(cz, v.g, 'g', 1, z.testo), { pasto });
+        }
+        voci.splice(i + 1, 1);
+      }
     }
     // ---------------------------------------------------------------- panini e pizze (03/12/2026 sera)
     // «un cheeseburger con due fette di pane, hamburger, due fette di formaggio, pomodoro e maionese»: era il
@@ -640,6 +698,13 @@
         const detto = v.come !== 'porzione';
         if (!detto && a.messe.has(v.cibo)) continue;   // «un'insalata con insalata, carote…»
         a.messe.add(v.cibo);
+        if (a.voce.cibo === 'insalata' && c.insalata && !c.ric && v.cibo !== 'insalata' && a.membri.includes(a.voce) && !a.fogliaDetta) {
+          // «un'insalata con lattuga, pomodori e mozzarella»: l'insalata è la lattuga (erano 80 g di insalata più 60 di lattuga)
+          a.fogliaDetta = true;
+          const i = voci.indexOf(a.voce);
+          if (i >= 0) voci.splice(i, 1);
+          a.membri.splice(a.membri.indexOf(a.voce), 1);
+        }
         if (a.mista && c.cat === 'verdura' && v.cibo !== 'olio') {
           // «insalata mista con carote e cetrioli»: dentro c'è quello che dice (la foglia di base resta, se non ne nomina
           // una). Con tonno o mozzarella soltanto, invece, è l'insalata mista più quelli.
@@ -1005,6 +1070,9 @@
         if (v === d || v.sconosciuto || v.via) continue;
         const ing = cd.ric.find(([id]) => id === v.cibo || (PER_ID[v.cibo] && (PER_ID[v.cibo].crudo === id)));
         if (!ing) continue;
+        // un ingrediente piccolo (meno di un decimo della ricetta: l'olio, il parmigiano) non misura il piatto: «zuppa di
+        // lenticchie con un filo d'olio» era mezza zuppa (03/12/2026 sera)
+        if (ing[1] < 0.1 * cd.ric.reduce((t, x) => t + x[1], 0)) { v.via = true; continue; }
         // «spaghetti aglio e olio»: gli spaghetti senza quantità sono già nel piatto
         if (v.come === 'porzione') { v.via = true; continue; }
         // grammi crudi dell'ingrediente detto (se l'ha detto cotto si torna al crudo con le calorie)
@@ -1325,7 +1393,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 7, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 8, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
