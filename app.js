@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.03-1204';
-  const NOVITA = 'Panettone giusto: «mezzo panettone da un chilo» sono 500 g, «un panettone intero» è tutto, calorie dalle etichette';
+  const VERSIONE = '2026.12.03-1249';
+  const NOVITA = 'Bibite, formaggi, pesci, carni, verdure e frutta ognuno coi suoi valori; zuppe Knorr e con orzo e farro; creatina e whey col tuo scoop, anche nei fissi';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -129,6 +129,37 @@
   const riletture = new Map();   // gid → la frase riletta con l'interprete di adesso (per «Da sistemare»)
   function ricaricaInterprete() { riletture.clear(); A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni, ignora: stato.ignora || [] }); }
   ricaricaInterprete();
+
+  // I fissi e lo scoop (03/12/2026). I fissi salvano i grammi letti il giorno in cui si scrivono: con lo scoop generico
+  // da 25 g, «2 scoop di creatina» erano 50 g e la whey 25 g a scoop invece dei suoi 30 (sua regola: whey 30 g, creatina
+  // 3,4 g a scoop). Una volta sola si sistemano i fissi e le voci che hanno già messo. Da adesso un fisso tiene anche la
+  // sua frase e a ogni apertura si rilegge con l'interprete di adesso.
+  function rifaiVoceFissa(v, g) {
+    const c = A.cibo(v.cibo);
+    if (!c) return;
+    const r = A.misura(c, g, 'g', 1, '');
+    Object.assign(v, { g: r.g, k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib, n: r.g });
+  }
+  (function sistemaFissi() {
+    let cambiato = false;
+    if (!stato.fissiScoop) {
+      const giusto = (cibo, g) => {
+        if (cibo === 'creatina' && g >= 20 && g % 25 === 0) return Math.round(g / 25 * 3.4 * 10) / 10;
+        if (cibo === 'whey' && g % 25 === 0 && g % 30 !== 0) return g / 25 * 30;
+        return null;
+      };
+      for (const f of stato.fissi || []) { const g = giusto(f.cibo, f.g); if (g !== null) f.g = g; }
+      for (const v of stato.voci) if (v.fisso) { const g = giusto(v.cibo, v.g); if (g !== null) rifaiVoceFissa(v, g); }
+      stato.fissiScoop = true;
+      cambiato = true;
+    }
+    for (const f of stato.fissi || []) {
+      if (!f.frase) continue;
+      const v = A.analizza(f.frase).voci.find(x => x.cibo === f.cibo && x.g > 0);
+      if (v && Math.abs(v.g - f.g) > 0.05) { f.g = v.g; cambiato = true; }
+    }
+    if (cambiato) scrivi();
+  })();
 
   const nuovoId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const vociDel = giorno => stato.voci.filter(v => v.d === giorno);
@@ -1009,7 +1040,7 @@
       riga.appendChild(tasto('tasto-primario', 'Aggiungi', () => {
         leggi();
         if (!letti.length) { mostraToast('Non ho trovato alimenti: scrivilo come una frase'); return; }
-        const nuovi = letti.map(v => ({ cibo: v.cibo, g: v.g, pasto }));
+        const nuovi = letti.map(v => ({ cibo: v.cibo, g: v.g, pasto, frase: campo.value.trim() }));
         stato.fissi = (stato.fissi || []).filter(f => !nuovi.some(n => n.cibo === f.cibo)).concat(nuovi);
         // da oggi: se i fissi di oggi sono già entrati, questi si aggiungono adesso
         const n = stato.fissiFatti && stato.fissiFatti[oggi()] ? mettiFissi(oggi(), nuovi) : mettiFissi(oggi());

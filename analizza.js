@@ -152,9 +152,9 @@
     acino: 5, mazzo: 250, gambo: 40, filetto: null, trancio: null, braciola: null, panetto: null, nido: 25, calice: 150,
     pinta: 500, boccale: 500, shot: 40, cubetto: 10, scaglie: 10, spolverata: 5, contorno: null, monoporzione: 25,
     rosetta: 60, michetta: 60, ciabatta: 90, biscotto: null, caramella: 4, cioccolatino: 12, barretta: null, unita: null,
-    capsula: 1, compressa: 1 };
+    capsula: 1, compressa: 1, cespo: 300, cartoccio: null };
   // plurali delle unità → singolare
-  const UNITA_PLURALI = { cucchiai: 'cucchiaio', cucchiaini: 'cucchiaino', cucchiaiate: 'cucchiaiata', tazze: 'tazza',
+  const UNITA_PLURALI = { cespi: 'cespo', cartocci: 'cartoccio', cucchiai: 'cucchiaio', cucchiaini: 'cucchiaino', cucchiaiate: 'cucchiaiata', tazze: 'tazza',
     tazzine: 'tazzina', bicchieri: 'bicchiere', bicchierini: 'bicchierino', fette: 'fetta', fettine: 'fettina', pezzi: 'pezzo',
     vasetti: 'vasetto', scatolette: 'scatoletta', scatole: 'scatola', barattoli: 'barattolo', misurini: 'misurino',
     dosi: 'dose', manciate: 'manciata', piatti: 'piatto', piattini: 'piattino', porzioni: 'porzione', ciotole: 'ciotola',
@@ -305,6 +305,7 @@
     // «metà del pollo», «la pizza di ieri, metà»: metà è mezzo; «a metà mattina» resta un'ora
     t = t.replace(/ meta (?!(pomeriggio|mattina|mattinata|giornata|serata|notte|settimana|strada|pasto) )/g, ' mezzo ');
     t = t.replace(/ omega ?3 /g, ' omegatre ');   // il 3 non è una quantità
+    t = t.replace(/ primo sale /g, ' primosale ');   // il formaggio, non «per primo» + sale (03/12/2026)
     t = t.replace(new RegExp(' (?:(?:verso|per|tipo|circa|intorno|fino|dopo|prima) )?(?:alle|dalle|ore) ' + ORA_DETTA, 'g'), ' ')
       .replace(new RegExp(' (?:verso|per|tipo|circa|intorno a|intorno|fino a|dopo|prima de) le ' + ORA_DETTA, 'g'), ' ');   // «caffè amaro» non è l'amaro (il liquore)
     t = unitaConPeso(t);
@@ -362,7 +363,7 @@
     let pastoOra = null;
     const chiudi = (sep) => {
       if (corrente.parole.length) pezzi.push(corrente);
-      corrente = { parole: [], pasto: pastoOra, dopoCon: CON.has(sep) };
+      corrente = { parole: [], pasto: pastoOra, dopoCon: CON.has(sep), dopoE: sep === 'e' };
     };
     for (let i = 0; i < parole.length; i++) {
       const p = parole[i];
@@ -386,6 +387,9 @@
 
     // ogni pezzo → alimenti con quantità
     const voci = [];
+    // il piatto che ha appena preso un ingrediente: «zuppa con orzo perlato e farro», «piadina con crudo e squacquerone»
+    // (03/12/2026): anche dopo «e» il piatto continua a prendere i suoi ingredienti
+    let piattoAperto = null;
     for (let k = 0; k < pezzi.length; k++) {
       const pz = pezzi[k];
       if (pz.negato) continue;
@@ -408,9 +412,18 @@
       for (const v of trovate) v.pasto = pz.pasto || pastoUnico || (pastiTrovati.length ? pastiTrovati[0].pasto : null);
       // «pizza con la bufala», «panino con la bresaola»: dopo «con» il primo alimento decide
       const prima = voci[voci.length - 1];
-      if (pz.dopoCon && prima && !prima.sconosciuto) {
-        const cp = PER_ID[prima.cibo];
-        if (prima.paroleNome === 'panino' && prima.cibo === 'panino_crudo' && !trovate[0].sconosciuto) {
+      const cpPrima = prima && PER_ID[prima.cibo];
+      // dopo «e» solo un piatto con la ricetta (o una zuppa che ha appena preso qualcosa): «una pizza e una mozzarella»
+      // restano due cose
+      const eAperto = pz.dopoE && cpPrima && ((piattoAperto && piattoAperto === prima) || cpPrima.ric);
+      if ((pz.dopoCon || eAperto) && prima && !prima.sconosciuto) {
+        const cp = cpPrima;
+        if (pz.dopoCon && /^(pasticcino|biscotti|torta)$/.test(prima.cibo) && trovate.every(v => v.cibo === 'mandorle')) {
+          // «un pasticcino con le mandorle» (03/12/2026): è il pasticcino di pasta di mandorle, non 30 g di mandorle in più
+          const pasto = prima.pasto;
+          Object.assign(prima, misura(PER_ID.pasta_mandorle, prima.n, prima.unita === 'pasticcino' ? 'pezzo' : prima.unita, prima.misura, prima.testo), { pasto });
+          continue;
+        } else if (pz.dopoCon && prima.paroleNome === 'panino' && prima.cibo === 'panino_crudo' && !trovate[0].sconosciuto) {
           // «un panino con la bresaola»: il panino è il pane, la bresaola a parte
           const pasto = prima.pasto;
           Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto, paroleNome: 'panino' });
@@ -419,14 +432,21 @@
           const insalata = /^insalata/.test(cp.id);
           // un piatto con la ricetta assorbe solo i suoi ingredienti: «minestrone con parmigiano» (02/12/2026) perdeva il
           // parmigiano, che nel minestrone non c'è. Senza ricetta (pizza, focaccia, piadina…) vale ancora la regola larga.
-          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || (!insalata && !cp.ric && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
-            ((cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
+          // una zuppa assorbe i cereali, i legumi e le verdure detti dopo «con»: «250 g di zuppa con orzo perlato e farro»
+          // (03/12/2026) erano 80 g di orzo crudo e 80 di farro in più, 550 kcal
+          const dentro = v => !v.sconosciuto && (ingredienti.has(v.cibo) || (pz.dopoCon && !insalata && !cp.ric && !cp.zuppa && ['condimenti', 'latticini', 'salumi'].includes((PER_ID[v.cibo] || {}).cat)) ||
+            (cp.zuppa && ['cereali', 'legumi', 'verdura'].includes((PER_ID[v.cibo] || {}).cat)) ||
+            // un formaggio al posto di quello della ricetta: «piadina con crudo e squacquerone» (la ricetta dice stracchino)
+            ((PER_ID[v.cibo] || {}).cat === 'latticini' && [...ingredienti].some(i => (PER_ID[i] || {}).cat === 'latticini')) ||
+            (pz.dopoCon && (cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
           if (trovate.every(dentro)) {
+            piattoAperto = prima;
             scalaPiatti([prima].concat(trovate));   // «… con 120 g di pasta» misura il piatto
             continue;   // condimenti della pizza o del piatto: già dentro
           }
         }
       }
+      piattoAperto = null;
       voci.push(...trovate);
     }
     // «hamburger con patatine», «kebab e patatine»: lì le patatine sono quelle fritte, non quelle del sacchetto
@@ -471,6 +491,8 @@
     'semplice semplici solito solita solita classici artigianale artigianali casereccio casereccia sacco qualche misto mista ' +
     'misti miste pugliese pugliesi siciliano siciliana siciliani siciliane leccese leccesi napoletano napoletana ' +
     'napoletani napoletane veneziano veneziani veneziane toscano toscana toscani toscane piemontese piemontesi ' +
+    'tradizionale tradizionali pronta pronto pronte pronti knorr star findus buitoni barilla orogel valfrutta rana ' +
+    'bauli motta balocco mulino bianco ferrero esselunga coop conad lidl eurospin carrefour ' +
     'intero intera interi intere tipico tipica tipici tipiche confezionato confezionata confezionati confezionate').split(' '));
 
   // ------------------------------------------------------------------ pasti saltati e rimandi (02/12/2026)
