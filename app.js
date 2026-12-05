@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.05-1745';
-  const NOVITA = '📷 Accanto al microfono: fotografi la confezione (tabella o codice a barre), controlli i numeri e dici quanto ne hai mangiato. La pizza coi condimenti è una voce sola (sistemate quelle del 3 e del 4/12)';
+  const VERSIONE = '2026.12.05-1802';
+  const NOVITA = 'Ogni voce si sposta in un altro giorno: toccala, sotto «Giorno» scegli Ieri, L’altro ieri o una data (e con un tocco anche il resto della frase)';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -662,6 +662,7 @@
     for (const [gid, voci] of gruppi) {
       const v0 = voci[0];
       if (voci.some(x => x.aggiornataNo === A.VERSIONE)) continue;   // «Lascia così» su questa frase
+      if (voci.some(x => x.spostata)) continue;   // l'ha spostata lui in un altro giorno (05/12/2026): la frase non si tocca
       const chiaveC = gid + '|' + voci.length + '|' + firmaK(voci) + '|' + A.VERSIONE;
       if (aggiornate.has(chiaveC)) { const r = aggiornate.get(chiaveC); if (r) fuori.push(r); continue; }
       const quote = {};
@@ -1427,6 +1428,41 @@
           s.appendChild(b);
         }
         corpoX.appendChild(s);
+        // 05/12/2026, sua richiesta: «i Baiocchi li ho messi in oggi per sbaglio, voglio spostarli a ieri senza dover
+        // cancellare e rifare». Il giorno si cambia come il pasto; se nella stessa frase c'erano altre cose dello stesso
+        // giorno, un tocco sposta anche quelle. Le voci spostate non tornano indietro con «Da sistemare» o «Aggiorna».
+        corpoX.appendChild(el('div', 'sottotitolo', 'Giorno'));
+        const sg = el('div', 'scelte');
+        const o = oggi();
+        const sposta = d => {
+          if (d === v.d) { chiudiFoglio(); return; }
+          const da = v.d;
+          const altre = v.gid ? stato.voci.filter(x => x !== v && x.gid === v.gid && x.d === da) : [];
+          const prima = stato.voci.map(x => Object.assign({}, x));
+          Object.assign(v, { d, spostata: true, rivista: true });
+          scrivi(); chiudiFoglio(); disegnaOggi(); suonaGesto(suonoSalva());
+          const annulla = () => { stato.voci = prima; scrivi(); disegnaOggi(); };
+          if (altre.length) {
+            mostraToast('Spostato in ' + nomeGiorno(d).toLowerCase() + '. Nella stessa frase ' + (altre.length === 1 ? 'c’è un’altra voce' :'ci sono altre ' + altre.length + ' voci'), 'Sposta anche ' + (altre.length === 1 ? 'quella' : 'quelle'), () => {
+              for (const x of altre) Object.assign(x, { d, spostata: true, rivista: true });
+              for (const x of stato.voci) if (x.gid === v.gid) x.rivista = true;
+              scrivi(); disegnaOggi();
+              mostraToast('Spostata tutta la frase in ' + nomeGiorno(d).toLowerCase(), 'Annulla', annulla, 8000);
+            }, 10000);
+          } else mostraToast('Spostato in ' + nomeGiorno(d).toLowerCase() + ' (' + dataCorta(d) + ')', 'Annulla', annulla, 8000);
+        };
+        for (const d of [piu(o, -2), piu(o, -1), o]) {
+          const b = tasto('', nomeGiorno(d), () => sposta(d));
+          b.setAttribute('aria-pressed', String(v.d === d));
+          sg.appendChild(b);
+        }
+        const altro = el('input');
+        altro.type = 'date'; altro.max = o; altro.value = v.d; altro.className = 'data-voce'; altro.setAttribute('aria-label', 'Un altro giorno');
+        altro.addEventListener('change', () => { if (/^\d{4}-\d{2}-\d{2}$/.test(altro.value) && altro.value <= o) sposta(altro.value); });
+        const la = el('label', 'altro-giorno');
+        la.append(el('span', '', 'Altro giorno: '), altro);
+        sg.appendChild(la);
+        corpoX.appendChild(sg);
         const g = el('div', 'elenco-azioni');
         const b1 = tasto('azione', '', () => scegliAlimento(v.nome, c => {
           const r = A.misura(c, v.g, 'g', 1, v.testo);

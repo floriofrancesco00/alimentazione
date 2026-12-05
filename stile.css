@@ -490,3 +490,7 @@ textarea.campo-fisso { width: 100%; font-size: 17px; padding: 11px 13px; border-
 .tasto-pericolo.pieno { background: var(--troppo); color: #fff; border-color: var(--troppo); }
 .tasto-pericolo:disabled { opacity: 0.45; }
 .allarme { font-size: 19px; font-weight: 700; color: var(--troppo); }
+
+/* spostare una voce in un altro giorno (05/12/2026) */
+.altro-giorno { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--testo-2); }
+.data-voce { font-size: 16px; padding: 7px 9px; border-radius: 10px; border: 1px solid var(--filo); background: var(--carta-2); color: var(--testo); }
