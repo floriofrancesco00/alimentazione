@@ -311,6 +311,16 @@
     t = t.replace(/ (?:delle|alcune|qualche) fett[ae] /g, ' 2 fette ');
     // «un pezzo di pizza» è una fetta, non la pizza intera
     t = t.replace(/ pezz(o|i) (di|della|delle|dalla) (?=pizz)/g, (m, n, d) => ' fett' + (n === 'o' ? 'a' : 'e') + ' ' + d + ' ');
+    // «una fetta di pizza con i pomodori secchi, calcola che questa fetta di pizza era pari a un quarto di una pizza
+    // normale» (05/12/2026): «questa», «quella», «la stessa» davanti a un alimento già detto aprono una spiegazione, non
+    // un'altra cosa da contare (la fetta si contava due volte). La spiegazione va fino a «poi», a un altro «e un/una» o
+    // alla punteggiatura.
+    t = t.replace(/ (?:(?:calcola|considera|conta|pensa|tieni conto) )?(?:che )?(?:questa|questo|queste|questi|quella|quello|quelle|quelli|la stessa|lo stesso|le stesse|gli stessi) (?:(?:fetta|fette|pezzo|pezzi|porzione|porzioni|piatto|parte|ciotola|tazza|bicchiere|trancio|tranci) (?:di |della |del |dello |dei |delle )?)?([a-z]+)((?:(?! (?:poi|dopo|inoltre|infine|e un|e una|e uno|ed un|ed una) | [,.;+] ).)*)(?= )/g,
+      (m, w, resto, off, tutto) => {
+        const r = rad(w);
+        const giaDetto = tutto.slice(0, off).split(' ').some(x => x && rad(x) === r);
+        return giaDetto && (INDICE.has(r) || SINGOLE.has(r)) ? ' ' : m;
+      });
     // «insalata scondita», «senza condimento»: niente condimento a parte
     const scondita = / (scondit[aoie]|non condit[aoie]|senza (?:condimento|condimenti|condirla|condire|olio)|al naturale) /.test(t);
     // «del formaggio un po' fuso»: com'è il formaggio, non un fuso di pollo
@@ -647,6 +657,7 @@
           if (/^(mozzarella|mozzarelline|passata|sugo_pronto|pomodori|olio|senza_calorie|basilico|origano)$/.test(v.cibo) || ric.some(([id]) => id === v.cibo)) continue;
           if (v.cibo === 'patatine_sacchetto' && !detto(v)) v.cibo = 'patatine_fritte';   // sulla pizza sono fritte
           if (!detto(v)) rimisura(v, (SU_PIZZA[v.cibo] || SU_PIZZA[c.cat] || Math.min(c.d, 40)) * a.quota);
+          v.suPizza = a.voce;   // alla fine diventa una voce sola con la sua pizza (05/12/2026)
           voci.push(v); farciti.add(v);
           continue;
         }
@@ -811,6 +822,24 @@
     if (voci.some(v => PEZZI_SUSHI.test(v.cibo))) {
       for (let i = voci.length - 1; i >= 0; i--) if (voci[i].cibo === 'sushi' && voci[i].come === 'porzione') voci.splice(i, 1);
     }
+    // ---------------------------------------------------------------- la pizza con i suoi condimenti (05/12/2026)
+    // Sua segnalazione: «Pizza con pomodorini, salsiccia e grana» erano quattro voci (margherita, pomodorini, salsiccia,
+    // grana), «non credo sia corretto». Una pizza detta coi condimenti è una cosa sola: una voce col suo nome, i grammi
+    // e i valori di tutto, e le parti in `dentro` (si vedono toccandola). I grammi dei condimenti restano quelli di
+    // prima (SU_PIZZA, in proporzione alla fetta).
+    for (const pz of voci.slice()) {
+      const sopra = voci.filter(v => v.suPizza === pz);
+      if (!sopra.length || pz.sconosciuto) continue;
+      const parti = [pz].concat(sopra).map(v => ({ cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c, gr: v.gr, fib: v.fib }));
+      const r1 = x => Math.round(x * 10) / 10;
+      const somma = k => parti.reduce((s, x) => s + (x[k] || 0), 0);
+      const nomi = sopra.map(v => v.nome.replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase());
+      const lista = nomi.length > 1 ? nomi.slice(0, -1).join(', ') + ' e ' + nomi[nomi.length - 1] : nomi[0];
+      Object.assign(pz, { nome: (pz.cibo === 'pizza' ? 'Pizza' : pz.nome) + ' con ' + lista, g: r1(somma('g')), k: Math.round(somma('k')),
+        p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')), stima: true, dentro: parti });
+      for (const v of sopra) voci.splice(voci.indexOf(v), 1);
+    }
+    for (const v of voci) delete v.suPizza;
     const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
     // «stanotte» detto la mattina dopo è la notte di ieri: lo decide l'app, che sa che ore sono
     const notte = giorno === 0 && / (stanotte|questa notte) /.test(t);
@@ -1376,6 +1405,12 @@
 
   // Ricalcola una voce con grammi nuovi (la pagina, quando si corregge)
   function ricalcola(voce, grammi) {
+    // una pizza coi condimenti (`dentro`, 05/12/2026): si scala tutta, parti comprese
+    if (voce.dentro && voce.dentro.length && voce.g > 0) {
+      const f = grammi / voce.g, r1 = x => Math.round((x || 0) * f * 10) / 10;
+      const scala = x => Object.assign({}, x, { g: r1(x.g), k: Math.round((x.k || 0) * f), p: r1(x.p), c: r1(x.c), gr: r1(x.gr), fib: r1(x.fib) });
+      return Object.assign(scala(voce), { g: Math.round(grammi * 10) / 10, dentro: voce.dentro.map(scala), come: 'peso' });
+    }
     const c = PER_ID[voce.cibo];
     if (!c) return voce;
     const r = misura(c, grammi, 'g', 1, voce.testo);
@@ -1405,7 +1440,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 9, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 10, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

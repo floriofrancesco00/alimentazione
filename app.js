@@ -6,11 +6,12 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.03-2343';
-  const NOVITA = 'La vellutata di stasera conta solo la vellutata, non anche le verdure crude a parte; vellutate, minestroni e zuppe descritti si leggono giusti';
+  const VERSIONE = '2026.12.05-1745';
+  const NOVITA = '📷 Accanto al microfono: fotografi la confezione (tabella o codice a barre), controlli i numeri e dici quanto ne hai mangiato. La pizza coi condimenti è una voce sola (sistemate quelle del 3 e del 4/12)';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
+  const E = self.Etichetta;   // la tabella nutrizionale letta da una foto (05/12/2026)
   const V = self.Voce;
   const S = self.Suoni;   // dal 01/12/2026: il motore di Che Conti Devastanti, suoni a tema (fai_suoni.py)
   const KCAL_KG = 7700;          // energia di un chilo di peso corporeo: la stima classica, usata nel ricalcolo
@@ -704,6 +705,23 @@
     suonaGesto(suonoSalva());
     mostraToast(n === 1 ? 'Aggiornata una frase' : 'Aggiornate ' + n + ' frasi', 'Annulla', () => { stato.voci = prima; scrivi(); aggiornate.clear(); disegnaOggi(); }, 12000);
   }
+  // 05/12/2026, sua segnalazione: la pizza del 04/12 («Pizza con pomodorini, salsiccia e grana») era quattro voci, e
+  // la fetta del 03/12 contata due volte. Una volta sola le frasi con la pizza di quei due giorni si rileggono con
+  // l'interprete di adesso, come farebbe «Aggiorna le voci vecchie» (le voci che ha corretto lui restano).
+  (function pizze0512() {
+    if (stato.pizze0512) return;
+    try {
+      const lista = vociDaAggiornare().filter(f => (f.v0.d === '2026-12-03' || f.v0.d === '2026-12-04') && /pizz/i.test(f.v0.testo || ''));
+      for (const f of lista) {
+        const via = new Set(f.vecchie.map(x => x.id));
+        const ora = f.v0.t || Date.now();
+        const nuove = f.resto.map((x, i) => vocePronta(x, i, f.gid, f.v0.d, ora + 50 + i, f.pastoDi(x), f.v0.testo));
+        stato.voci = stato.voci.filter(x => !via.has(x.id)).concat(nuove);
+      }
+    } catch (e) { /* se qualcosa non va, resta la carta «Aggiorna le voci vecchie» */ }
+    stato.pizze0512 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
@@ -896,6 +914,9 @@
 
   // ================================================================ la frase e l'anteprima
   const campoFrase = $('frase');
+  // la foto della confezione (05/12/2026): il tasto accanto al microfono
+  document.body.appendChild(tastoFotoConfezione());
+  $('fotoTasto').addEventListener('click', () => $('fotoConfezione').click());
   let anteprima = null;           // { voci, pasto, giorno, testo }
   let pastoScelto = null;         // scelto a mano nell'anteprima
   let giornoScelto = null;        // idem
@@ -1112,7 +1133,8 @@
       id: nuovoId() + i, gid, d: giorno, t: ora + i, pasto, cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c,
       gr: v.gr, fib: v.fib, stima: !!v.stima, come: v.come, unita: v.unita, n: v.n, misura: v.misura, testo,
       pezzo: v.testo || '', iv: A.VERSIONE,
-      ricetta: v.ricetta || null, quota: v.ricetta ? v.quota : null, intero: v.ricetta && v.intero ? v.intero : null
+      ricetta: v.ricetta || null, quota: v.ricetta ? v.quota : null, intero: v.ricetta && v.intero ? v.intero : null,
+      dentro: v.dentro && v.dentro.length ? v.dentro : null
     };
   }
   function salva() {
@@ -1293,6 +1315,7 @@
   function imparaPorzione(v, grammi) {
     if (!v.cibo || !(grammi > 0)) return null;
     if (v.quota && v.quota !== 1) return null;   // una parte di una ricetta non dice niente sulla porzione
+    if (v.dentro && v.dentro.length) return null;   // la pizza coi condimenti (05/12/2026) non è la porzione della margherita
     const mis = v.misura || 1;
     let chiaveP = null, valore = null, frase = '';
     if (v.come === 'porzione') { chiaveP = v.cibo; valore = grammi / mis / (v.n || 1); frase = 'la tua porzione di ' + v.nome.toLowerCase(); }
@@ -1308,7 +1331,7 @@
     const c = A.cibo(v.cibo);
     if (c) {
       const r = A.ricalcola(v, grammi);
-      return Object.assign({}, v, { g: r.g, k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib });
+      return Object.assign({}, v, { g: r.g, k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib }, r.dentro ? { dentro: r.dentro } : {});
     }
     const f = v.g ? grammi / v.g : 0;   // un alimento non più nella base (cancellato): si scala
     const r1 = x => Math.round((x || 0) * f * 10) / 10;
@@ -1316,7 +1339,12 @@
   }
 
   function foglioGrammi(corpo, v, alSalvare, extra) {
-    corpo.appendChild(el('p', 'nota', (v.stima ? 'Valori stimati' : 'Valori USDA') + ' · per 100 g: ' + valori100(v.cibo)));
+    if (v.dentro && v.dentro.length && v.g > 0) {
+      // la pizza coi condimenti (05/12/2026): i valori della voce intera e le parti
+      const f = 100 / v.g;
+      corpo.appendChild(el('p', 'nota', 'Valori stimati · per 100 g: ' + n0(v.k * f) + ' kcal · prot ' + g1(v.p * f) + ' · carb ' + g1(v.c * f) + ' · grassi ' + g1(v.gr * f)));
+      corpo.appendChild(el('p', 'nota', 'Dentro: ' + v.dentro.map(x => x.nome.toLowerCase() + ' ' + g1(x.g) + ' g (' + n0(x.k) + ' kcal)').join(', ') + '. Cambiando i grammi cambia tutto in proporzione.'));
+    } else corpo.appendChild(el('p', 'nota', (v.stima ? 'Valori stimati' : 'Valori USDA') + ' · per 100 g: ' + valori100(v.cibo)));
     const riga = el('div', 'grammi');
     const meno = tasto('', '−'), campo = el('input'), piuB = tasto('', '+');
     campo.inputMode = 'decimal'; campo.value = g1(v.g); campo.id = 'campoGrammi'; campo.setAttribute('aria-label', 'Grammi');
@@ -1402,7 +1430,7 @@
         const g = el('div', 'elenco-azioni');
         const b1 = tasto('azione', '', () => scegliAlimento(v.nome, c => {
           const r = A.misura(c, v.g, 'g', 1, v.testo);
-          Object.assign(v, { cibo: r.cibo, nome: r.nome, k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib, stima: r.stima, scelto: true });
+          Object.assign(v, { cibo: r.cibo, nome: r.nome, k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib, stima: r.stima, scelto: true, dentro: null });
           scrivi(); chiudiFoglio(); disegnaOggi(); suonaGesto(suonoSalva()); mostraToast('Cambiato in ' + c.n);
         }));
         b1.append(el('span', 'ic', '🔁'), el('span', 'tx', 'Non è questo: scegli un altro alimento'));
@@ -1499,6 +1527,28 @@
     if (!d.product) throw new Error('prodotto non trovato');
     return d.product;
   }
+  // Le calorie per 100 g di un'etichetta, controllate (05/12/2026). Su Open Food Facts chiunque scrive le schede: i
+  // Baiocchi al pistacchio avevano 5054 kcal invece di 505 (kJ 2108), e l'app le prendeva: un pacchetto da 168 g faceva
+  // 8.500 kcal. Le calorie si confrontano con i kJ (÷ 4,184) e con i macro (4 proteine + 4 carboidrati + 9 grassi + 2
+  // fibra); se non tornano vince il numero su cui gli altri due vanno d'accordo. Sopra 900 kcal per 100 g non esiste
+  // niente (l'olio è 884). Serve anche per la foto dell'etichetta.
+  function kcalCredibili(kcal, kj, p, c, g, fib) {
+    const daKj = kj > 0 ? kj / 4.184 : null;
+    const daMacro = p !== null && c !== null && g !== null ? 4 * p + 4 * c + 9 * g + 2 * (fib || 0) : null;
+    const vicino = (a, b) => a !== null && b !== null && Math.abs(a - b) <= Math.max(15, 0.15 * Math.max(a, b));
+    const buono = x => x !== null && x >= 0 && x <= 900;
+    if (buono(kcal) && (vicino(kcal, daKj) || vicino(kcal, daMacro) || (daKj === null && daMacro === null))) return kcal;
+    if (buono(daKj) && (vicino(daKj, daMacro) || daMacro === null)) return daKj;
+    if (buono(daMacro) && daMacro > 0) return daMacro;
+    if (buono(kcal)) return kcal;
+    return buono(daKj) ? daKj : null;
+  }
+  // i prodotti già presi da Open Food Facts con calorie impossibili (prima di questo controllo) si sistemano coi macro
+  for (const c of stato.cibiMiei || []) {
+    if (!c.codice || !(c.k > 900)) continue;
+    const k = kcalCredibili(c.k, null, c.p, c.c, c.g, c.fib);
+    if (k !== null && k !== c.k) { c.k = Math.round(k); scrivi(); }
+  }
   // un prodotto di Open Food Facts → un suo alimento (o quello che c'era già con lo stesso codice)
   function prodottoInCibo(p) {
     const id = 'off_' + p.code;
@@ -1506,8 +1556,8 @@
     if (gia) return gia;
     const nu = p.nutriments || {};
     const num = k => { const v = parseFloat(nu[k]); return isFinite(v) ? v : null; };
-    let k = num('energy-kcal_100g');
-    if (k === null && num('energy_100g') !== null) k = num('energy_100g') / 4.184;   // a volte c'è solo in kJ
+    const k = kcalCredibili(num('energy-kcal_100g'), num('energy-kj_100g') !== null ? num('energy-kj_100g') : num('energy_100g'),
+      num('proteins_100g'), num('carbohydrates_100g'), num('fat_100g'), num('fiber_100g'));
     if (k === null) throw new Error('il prodotto non ha i valori nutrizionali');
     const nome = (p.product_name_it || p.product_name || 'Prodotto').trim();
     // il nome per la frase, senza pesi e numeri («Gocciole classiche pav 500 gr» → «gocciole classiche pav»)
@@ -1566,6 +1616,242 @@
     b.lastChild.appendChild(el('small', '', 'Prodotto confezionato: i valori dell’etichetta da Open Food Facts'));
     return [campo, b];
   }
+  // ================================================================ la foto della confezione (05/12/2026)
+  // Sua richiesta: «se faccio una foto a un qualcosa, l'app capisce cosa può trovare e salva i dati di quello che ho
+  // mangiato» (il pacchetto intero di Baiocchi al pistacchio, la tabella sul retro). Scelta sua (strada A): niente
+  // modello a pagamento, tutto sul telefono. Una foto sola:
+  //   1. se si vede il codice a barre e Open Food Facts conosce il prodotto, i valori vengono da lì (controllati con
+  //      kcalCredibili: la scheda dei Baiocchi diceva 5054 kcal);
+  //   2. se no si legge la tabella: Tesseract (etichetta/, Apache 2.0) legge la foto intera per trovare dove sta la
+  //      tabella, poi rilegge quel pezzo ingrandito; etichetta.js trasforma il testo in numeri e li controlla con la
+  //      colonna della porzione e con le calorie.
+  // Poi un foglio coi valori da controllare (i dubbi in giallo), il peso della confezione e quanto ne ha mangiato. Il
+  // prodotto diventa uno dei suoi alimenti (la volta dopo «un pacchetto di baiocchi» lo trova a voce) e finisce nella
+  // frase, da salvare come il resto: pasto e giorno si scelgono lì.
+  let lettoreTesto = null, progressoTesto = null;
+  const simdOk = () => { try { return WebAssembly.validate(new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11])); } catch (e) { return false; } };
+  function caricaScript(src) {
+    return new Promise((ok, no) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = () => ok(); s.onerror = () => no(new Error('non si scarica'));
+      document.head.appendChild(s);
+    });
+  }
+  function lettoreEtichette() {
+    if (!lettoreTesto) lettoreTesto = (async () => {
+      if (!window.Tesseract) await caricaScript('etichetta/tesseract.min.js');
+      const base = new URL('etichetta/', location.href).href;
+      return window.Tesseract.createWorker('ita', 1, {
+        workerPath: base + 'worker.min.js', corePath: base + (simdOk() ? 'tesseract-core-simd-lstm.js' : 'tesseract-core-lstm.js'),
+        langPath: base.replace(/\/$/, ''), gzip: true, workerBlobURL: false,
+        logger: m => { if (progressoTesto) progressoTesto(m); }
+      });
+    })().catch(e => { lettoreTesto = null; throw new Error(navigator.onLine === false ? 'la prima volta serve la rete (8 MB, poi resta sul telefono)' : 'il lettore non si scarica, riprova'); });
+    return lettoreTesto;
+  }
+  // la foto su una tela, al massimo `lato` pixel sul lato lungo, in grigi con il contrasto tirato
+  async function telaDa(sorgente, lato, ritaglio) {
+    const r = ritaglio || { x: 0, y: 0, w: sorgente.width, h: sorgente.height };
+    const f = Math.min(lato / Math.max(r.w, r.h), ritaglio ? 3 : 1);
+    const tela = document.createElement('canvas');
+    tela.width = Math.max(1, Math.round(r.w * f)); tela.height = Math.max(1, Math.round(r.h * f));
+    const cx = tela.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(sorgente, r.x, r.y, r.w, r.h, 0, 0, tela.width, tela.height);
+    const im = cx.getImageData(0, 0, tela.width, tela.height), d = im.data;
+    const isto = new Uint32Array(256);
+    for (let i = 0; i < d.length; i += 4) { const y = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0; d[i] = y; isto[y]++; }
+    const n = d.length / 4;
+    let lo = 0, hi = 255, s = 0;
+    for (; lo < 255 && (s += isto[lo]) < n * 0.02; lo++);
+    s = 0;
+    for (; hi > 0 && (s += isto[hi]) < n * 0.02; hi--);
+    const k = hi > lo ? 255 / (hi - lo) : 1;
+    for (let i = 0; i < d.length; i += 4) { const y = Math.max(0, Math.min(255, (d[i] - lo) * k)); d[i] = d[i + 1] = d[i + 2] = y; }
+    cx.putImageData(im, 0, 0);
+    return tela;
+  }
+  async function leggiTabellaDaFoto(file) {
+    const foto = await createImageBitmap(file);
+    const w = await lettoreEtichette();
+    // 1: la foto intera, piccola, per trovare la tabella
+    progressoTesto = null;
+    const t1 = await telaDa(foto, 1600);
+    await w.setParameters({ tessedit_pageseg_mode: '3' });
+    const r1 = await w.recognize(t1, {}, { text: true, blocks: true });
+    const f1 = foto.width / t1.width;
+    const parole = [];
+    for (const b of r1.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const x of l.words || [])
+      parole.push({ t: x.text, x0: x.bbox.x0 * f1, y0: x.bbox.y0 * f1, x1: x.bbox.x1 * f1, y1: x.bbox.y1 * f1 });
+    let testo = r1.data.text || '', tela = t1;
+    // 2: la tabella ingrandita (le righe alte circa 40 pixel)
+    const riq = E.riquadroTabella(parole, foto.width, foto.height);
+    if (riq) {
+      const h = Math.max(8, ...parole.filter(x => /^(energ|grass|protei|ca[rt]bo)/i.test(x.t)).map(x => x.y1 - x.y0));
+      const lato = Math.max(riq.w, riq.h) * Math.min(3, Math.max(1, 40 / h));
+      tela = await telaDa(foto, Math.min(3200, lato), riq);
+      await w.setParameters({ tessedit_pageseg_mode: '6' });
+      const r2 = await w.recognize(tela);
+      window.__testoEtichetta = [testo, r2.data.text || ''];   // per il banco di prova
+      const l2 = E.leggiTabella(r2.data.text || ''), l1 = E.leggiTabella(testo);
+      // vince la lettura con più numeri sicuri; nome e peso della confezione dove ci sono
+      const migliore = (l2.torna ? 2 : 0) + l2.trovati >= (l1.torna ? 2 : 0) + l1.trovati ? l2 : l1;
+      const altra = migliore === l2 ? l1 : l2;
+      for (const k of ['nome', 'netto', 'porzione']) if (!migliore[k] && altra[k]) migliore[k] = altra[k];
+      return { dati: migliore, tela };
+    }
+    return { dati: E.leggiTabella(testo), tela };
+  }
+  async function leggiFotoConfezione(file) {
+    mostraToast('Guardo la foto…', null, null, 60000);
+    // il codice a barre, se c'è e se il prodotto è su Open Food Facts
+    let codice = null;
+    try { codice = await leggiCodice(file); } catch (e) { codice = null; }
+    if (codice) {
+      try {
+        mostraToast('Codice ' + codice + ': cerco il prodotto…', null, null, 20000);
+        const p = await offProdotto(codice);
+        const nu = p.nutriments || {};
+        const num = k => { const v = parseFloat(nu[k]); return isFinite(v) ? v : null; };
+        const k = kcalCredibili(num('energy-kcal_100g'), num('energy-kj_100g') !== null ? num('energy-kj_100g') : num('energy_100g'),
+          num('proteins_100g'), num('carbohydrates_100g'), num('fat_100g'), num('fiber_100g'));
+        if (k !== null) {
+          const q = String(p.quantity || '').toLowerCase().match(/(\d+(?:[.,]\d+)?)\s*(kg|g|gr|ml|cl|l)\b/);
+          const netto = q ? parseFloat(q[1].replace(',', '.')) * ({ kg: 1000, l: 1000, cl: 10 }[q[2]] || 1) : null;
+          const porz = parseFloat(p.serving_quantity);
+          const marca = pulisciMarca(p.brands);
+          const nome = (p.product_name_it || p.product_name || '').trim();
+          chiudiToast();
+          foglioConfezione({ k: Math.round(k), p: num('proteins_100g'), c: num('carbohydrates_100g'), g: num('fat_100g'), fib: num('fiber_100g'),
+            netto, porzione: porz > 0 && porz < 2000 ? porz : null, nome: nome + (marca && nome && !nome.toLowerCase().includes(marca.toLowerCase()) ? ' ' + marca : ''),
+            incerti: [], torna: true, fonte: 'Open Food Facts ' + codice, codice });
+          return;
+        }
+      } catch (e) { /* senza rete o prodotto che non c'è: si legge la tabella */ }
+    }
+    try {
+      progressoTesto = m => { if (m && m.status && /load|init/.test(m.status) && m.progress < 1) mostraToast('Preparo il lettore delle etichette (la prima volta 8 MB)… ' + Math.round((m.progress || 0) * 100) + '%', null, null, 60000); };
+      const { dati, tela } = await leggiTabellaDaFoto(file);
+      chiudiToast();
+      foglioConfezione(Object.assign(dati, { fonte: 'etichetta', codice }), tela);
+    } catch (e) {
+      mostraToast('Foto: ' + (e && e.message ? e.message : 'non riuscita'), null, null, 6000);
+    }
+  }
+  function chiudiToast() { clearTimeout(timerToast); $('toast').hidden = true; }
+  function tastoFotoConfezione() {
+    const campo = el('input');
+    campo.type = 'file'; campo.accept = 'image/*'; campo.hidden = true; campo.id = 'fotoConfezione';
+    campo.addEventListener('change', () => {
+      const f = campo.files && campo.files[0];
+      campo.value = '';
+      if (f) leggiFotoConfezione(f);
+    });
+    return campo;
+  }
+  // il foglio coi valori letti: si controllano, si dice quanto se n'è mangiato, si aggiunge alla frase
+  function foglioConfezione(d, tela) {
+    apriFoglio('Dalla foto', corpo => {
+      const daEtichetta = d.fonte === 'etichetta';
+      const letti = ['k', 'p', 'c', 'g'].filter(x => d[x] !== null && d[x] !== undefined).length;
+      corpo.appendChild(el('p', 'nota', !daEtichetta ? 'Valori di Open Food Facts (codice ' + d.codice + '), per 100 g. Controllali con l’etichetta.'
+        : letti === 0 ? 'Non sono riuscito a leggere la tabella: scrivi i valori per 100 g, oppure rifai la foto più vicina, dritta e senza riflessi.'
+        : d.torna ? 'Letti dalla tabella, per 100 g: i conti tornano. Dai comunque un’occhiata.'
+        : 'Letti dalla tabella, per 100 g. Quelli in giallo non sono sicuri: controllali con l’etichetta.'));
+      if (tela && daEtichetta) {
+        const img = el('img', 'foto-tabella');
+        img.alt = 'La tabella letta'; img.src = tela.toDataURL('image/jpeg', 0.7);
+        corpo.appendChild(img);
+      }
+      const nome = el('input', 'campo-largo');
+      nome.value = d.nome || ''; nome.placeholder = 'Come si chiama? (es. Baiocchi al pistacchio)'; nome.id = 'confNome';
+      corpo.appendChild(nome);
+      const campi = {};
+      const box = el('div', 'valori');
+      const r1 = x => Math.round(x * 10) / 10;
+      for (const [k, etichetta] of [['k', 'Calorie (kcal)'], ['p', 'Proteine (g)'], ['c', 'Carboidrati (g)'], ['g', 'Grassi (g)'], ['fib', 'Fibra (g)']]) {
+        const l = el('label');
+        l.appendChild(el('span', '', etichetta + ((d.ricavati || []).includes(k) ? ' · ricavate' : '')));
+        const i = el('input'); i.inputMode = 'decimal'; i.id = 'conf_' + k;
+        if (d[k] !== null && d[k] !== undefined) i.value = k === 'k' ? n0(d[k]) : g1(r1(d[k]));
+        if ((d.incerti || []).includes(k) && daEtichetta) l.classList.add('incerto');
+        i.addEventListener('input', () => { l.classList.remove('incerto'); conti(); });
+        l.appendChild(i); box.appendChild(l); campi[k] = i;
+      }
+      corpo.appendChild(box);
+      const verifica = el('p', 'nota verifica');
+      corpo.appendChild(verifica);
+      const conti = () => {
+        const v = k => numIt(campi[k].value);
+        if ([v('k'), v('p'), v('c'), v('g')].some(x => x === null)) { verifica.textContent = 'Servono calorie, proteine, carboidrati e grassi.'; verifica.className = 'nota verifica'; return; }
+        const macro = 4 * v('p') + 4 * v('c') + 9 * v('g') + 2 * (v('fib') || 0);
+        const ok = Math.abs(macro - v('k')) <= Math.max(20, 0.12 * v('k'));
+        verifica.textContent = ok ? '✓ Le calorie tornano con proteine, carboidrati e grassi (' + n0(macro) + ' kcal).'
+          : '⚠ Con questi macro sarebbero ' + n0(macro) + ' kcal, non ' + n0(v('k')) + ': c’è un numero sbagliato.';
+        verifica.className = 'nota verifica ' + (ok ? 'ok' : 'no');
+        quanto();
+      };
+      corpo.appendChild(el('div', 'sottotitolo', 'La confezione'));
+      const box2 = el('div', 'valori');
+      const campoN = el('input'), campoP = el('input');
+      for (const [i, etichetta, val, id] of [[campoN, 'Peso della confezione (g)', d.netto, 'confNetto'], [campoP, 'Una porzione (g)', d.porzione, 'confPorzione']]) {
+        const l = el('label');
+        l.appendChild(el('span', '', etichetta));
+        i.inputMode = 'decimal'; i.id = id; if (val) i.value = g1(val);
+        i.addEventListener('input', () => { scelte(); quanto(); });
+        l.appendChild(i); box2.appendChild(l);
+      }
+      corpo.appendChild(box2);
+      corpo.appendChild(el('div', 'sottotitolo', 'Quanto ne hai mangiato?'));
+      const s = el('div', 'scelte');
+      corpo.appendChild(s);
+      const riga = el('div', 'grammi');
+      const campoG = el('input'); campoG.inputMode = 'decimal'; campoG.id = 'confGrammi'; campoG.placeholder = 'grammi';
+      campoG.addEventListener('input', quanto);
+      riga.appendChild(campoG);
+      corpo.appendChild(riga);
+      const nota = el('p', 'grammi-nota');
+      corpo.appendChild(nota);
+      function scelte() {
+        s.textContent = '';
+        const n = numIt(campoN.value), p = numIt(campoP.value);
+        const opz = [];
+        if (n > 0) opz.push(['Tutta la confezione', n], ['Metà', n / 2]);
+        if (p > 0) for (const x of [1, 2, 3]) if (!(n > 0) || x * p < n) opz.push([x === 1 ? '1 porzione' : x + ' porzioni', x * p]);
+        for (const [t, g] of opz) s.appendChild(tasto('', t + ' · ' + g1(r1(g)) + ' g', () => { campoG.value = g1(r1(g)); quanto(); }));
+      }
+      function quanto() {
+        const g = numIt(campoG.value), k = numIt(campi.k.value);
+        nota.textContent = g > 0 && k !== null ? n0(k * g / 100) + ' kcal · prot ' + g1(r1((numIt(campi.p.value) || 0) * g / 100)) : '';
+      }
+      scelte(); conti();
+      const r = el('div', 'riga-tasti');
+      r.appendChild(tasto('tasto-primario', 'Aggiungi alla frase', () => {
+        const n = nome.value.trim().replace(/\s+/g, ' '), k = numIt(campi.k.value), g = numIt(campoG.value);
+        if (!n) { mostraToast('Scrivi come si chiama'); nome.focus(); return; }
+        if (k === null || !(k >= 0 && k <= 900)) { mostraToast('Servono le calorie per 100 g'); return; }
+        if (!(g > 0)) { mostraToast('Scegli quanto ne hai mangiato'); return; }
+        const netto = numIt(campoN.value), porz = numIt(campoP.value);
+        const parlato = n.toLowerCase().replace(/[^a-zàèéìòù' ]/g, ' ').replace(/\s+/g, ' ').trim();
+        const id = d.codice ? 'off_' + d.codice : 'foto_' + parlato.replace(/[^a-z]+/g, '_').slice(0, 40);
+        const u = {};
+        if (porz > 0) { u.porzione = porz; u.pezzo = porz; }
+        if (netto > 0) { u.confezione = netto; u.pacchetto = netto; u.busta = netto; u.scatola = netto; u.vaschetta = netto; }
+        const c = { id, n: n.replace(/^./, x => x.toUpperCase()), cat: 'miei', k: Math.round(k), p: numIt(campi.p.value) || 0, c: numIt(campi.c.value) || 0,
+          g: numIt(campi.g.value) || 0, fib: numIt(campi.fib.value) || 0, d: porz > 0 ? porz : netto > 0 ? netto : 100, s: [parlato],
+          f: d.codice && !daEtichetta ? 'Open Food Facts ' + d.codice : 'etichetta (foto)', mio: true, u };
+        if (d.codice) c.codice = d.codice;
+        stato.cibiMiei = (stato.cibiMiei || []).filter(x => x.id !== id).concat(c);
+        scrivi(); ricaricaInterprete();
+        chiudiFoglio();
+        campoFrase.value = (campoFrase.value.trim() ? campoFrase.value.trim().replace(/[,.\s]+$/, '') + ', ' : '') + g1(r1(g)) + ' g di ' + parlato;
+        rileggi();
+        window.scrollTo(0, 0);
+        mostraToast('Aggiunto: ' + c.n + '. Scegli pasto e giorno, poi Salva');
+      }));
+      corpo.appendChild(r);
+    });
+  }
   function apriRicercaProdotti(q, alProdotto) {
     apriFoglio('Prodotti confezionati', corpo => {
       corpo.appendChild(el('p', 'nota', 'Da Open Food Facts, la banca dati libera dei prodotti. Serve la rete.'));
@@ -1608,7 +1894,10 @@
       campo.addEventListener('input', () => { clearTimeout(attesa); attesa = setTimeout(cerca, 450); });
       campo.addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(attesa); cerca(); } });
       const g = el('div', 'elenco-azioni');
-      g.append(...tastoFotoCodice(alProdotto));
+      const bf = tasto('azione', '', () => $('fotoConfezione').click());
+      bf.append(el('span', 'ic', '🏷️'), el('span', 'tx', 'Fotografa la confezione'));
+      bf.lastChild.appendChild(el('small', '', 'La tabella dei valori (o il codice a barre): poi dici quanto ne hai mangiato'));
+      g.append(bf, ...tastoFotoCodice(alProdotto));
       corpo.appendChild(g);
       corpo.appendChild(el('p', 'nota', 'Dati © Open Food Facts contributors, licenza ODbL.'));
       if (q) cerca();

@@ -158,6 +158,17 @@ body.con-foto .campione-frase { color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0
   box-shadow: 0 4px 14px rgba(226, 83, 29, 0.35);
 }
 .microfono svg { fill: currentColor; }
+/* la foto della confezione (05/12/2026): accanto al microfono, più discreta */
+.tasto-foto {
+  flex: none; width: 44px; height: 44px; margin-top: 5px; border-radius: 50%; display: grid; place-items: center;
+  border: 1px solid var(--filo); background: var(--carta-2); color: var(--testo);
+}
+.tasto-foto svg { fill: currentColor; }
+.foto-tabella { display: block; width: 100%; max-height: 220px; object-fit: contain; border-radius: 10px; margin: 4px 0 10px; background: #fff; }
+.valori label.incerto input { border: 2px solid #e0a800; background: rgba(255, 200, 0, 0.14); }
+.valori label.incerto span::after { content: ' · controlla'; color: #c58f00; }
+.verifica.ok { color: #2e9e4f; }
+.verifica.no { color: #d2452b; font-weight: 600; }
 .microfono .stop { display: none; }
 .microfono.ascolta { animation: pulsa 1.2s ease-in-out infinite; }
 .microfono.ascolta .mic { display: none; }
