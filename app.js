@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.05-1802';
-  const NOVITA = 'Ogni voce si sposta in un altro giorno: toccala, sotto «Giorno» scegli Ieri, L’altro ieri o una data (e con un tocco anche il resto della frase)';
+  const VERSIONE = '2026.12.06-1501';
+  const NOVITA = 'Whisky, negroni, gin tonic e gomme da masticare con le loro voci; tortelli di zucca e vellutata; McDonald’s coi valori ufficiali (il posto non è più un panino in più); l’insalata è una voce sola che dice cosa c’è dentro. Sistemate le voci dal 3 al 6 dicembre';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -721,6 +721,49 @@
       }
     } catch (e) { /* se qualcosa non va, resta la carta «Aggiorna le voci vecchie» */ }
     stato.pizze0512 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
+  // 06/12/2026, sua richiesta («sistema i tortelli di zucca, il whisky, le Vigorsol, la vellutata, l'insalata mista, il
+  // McDonald's»): dal 03 al 06/12 quelle frasi si rileggono una volta con gli alimenti nuovi. Prima le voci sue che
+  // erano finite sull'alimento sbagliato (Vigorsol su «Caramelle», negroni su «Superalcolico»…) prendono l'alimento
+  // nuovo, coi grammi e i valori della lettura nuova; poi il resto della frase si rilegge come «Aggiorna le voci
+  // vecchie». Le voci aggiunte a mano e i fissi non si toccano.
+  (function correzioni0612() {
+    if (stato.correzioni0612) return;
+    const GIORNI = new Set(['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+    const QUALI = /whisk|negroni|gin ?tonic|vigorsol|air ?action|chewing|gomm|tortell|vellutat|passato di verdur|ma?c ?donald|big ?mac|crispy|ricche|insalat/i;
+    const NUOVI = /^(whisky|gin|vodka|rum|negroni|gin_tonic|cocktail|gomme|tortelli_zucca|vellutata|crispy_mcbacon|ricche_cheese_bacon|ricche_cheddar|big_mac|insalata_mista|insalata)$/;
+    const parole = s => new Set((s || '').toLowerCase().split(/[^a-zàèéìòù]+/).filter(w => w.length > 3));
+    try {
+      const gruppi = new Map();
+      for (const v of stato.voci) if (v.gid && GIORNI.has(v.d) && !v.fisso && QUALI.test(v.testo || '')) {
+        if (!gruppi.has(v.gid)) gruppi.set(v.gid, []);
+        gruppi.get(v.gid).push(v);
+      }
+      for (const [gid, voci] of gruppi) {
+        let nuove;
+        try { nuove = A.analizza(voci[0].testo).voci.filter(x => !x.sconosciuto && x.g > 0); } catch (e) { continue; }
+        for (const v of voci) {
+          if (!sua(v) || v.mano || !QUALI.test(v.pezzo || v.testo || '')) continue;
+          const pv = parole(v.pezzo);
+          const x = nuove.find(y => y.testo === v.pezzo) || nuove.find(y => [...parole(y.testo)].some(w => pv.has(w)));
+          if (!x || x.cibo === v.cibo || !NUOVI.test(x.cibo)) continue;
+          const nv = vocePronta(x, 0, gid, v.d, v.t || Date.now(), v.pasto, v.testo);
+          Object.assign(v, { cibo: nv.cibo, nome: nv.nome, g: nv.g, k: nv.k, p: nv.p, c: nv.c, gr: nv.gr, fib: nv.fib, stima: nv.stima,
+            come: nv.come, unita: nv.unita, n: nv.n, misura: nv.misura, dentro: nv.dentro, iv: A.VERSIONE });
+          delete v.scelto; delete v.toccata; delete v.confermato;
+        }
+      }
+      aggiornate.clear();
+      const lista = vociDaAggiornare().filter(f => gruppi.has(f.gid));
+      for (const f of lista) {
+        const via = new Set(f.vecchie.map(x => x.id));
+        const ora = f.v0.t || Date.now();
+        const nuove = f.resto.map((x, i) => vocePronta(x, i, f.gid, f.v0.d, ora + 50 + i, f.pastoDi(x), f.v0.testo));
+        stato.voci = stato.voci.filter(x => !via.has(x.id)).concat(nuove);
+      }
+    } catch (e) { /* se qualcosa non va, resta la carta «Aggiorna le voci vecchie» */ }
+    stato.correzioni0612 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
   function cartaAggiorna(box, salta) {
@@ -1443,7 +1486,7 @@
           scrivi(); chiudiFoglio(); disegnaOggi(); suonaGesto(suonoSalva());
           const annulla = () => { stato.voci = prima; scrivi(); disegnaOggi(); };
           if (altre.length) {
-            mostraToast('Spostato in ' + nomeGiorno(d).toLowerCase() + '. Nella stessa frase ' + (altre.length === 1 ? 'c’è un’altra voce' :'ci sono altre ' + altre.length + ' voci'), 'Sposta anche ' + (altre.length === 1 ? 'quella' : 'quelle'), () => {
+            mostraToast('In ' + nomeGiorno(d).toLowerCase() + '. Dalla stessa frase: ' + altre.map(x => x.nome.toLowerCase()).slice(0, 3).join(', ') + (altre.length > 3 ? '…' : ''),'Sposta anche ' + (altre.length === 1 ? 'quella' : 'quelle'), () => {
               for (const x of altre) Object.assign(x, { d, spostata: true, rivista: true });
               for (const x of stato.voci) if (x.gid === v.gid) x.rivista = true;
               scrivi(); disegnaOggi();

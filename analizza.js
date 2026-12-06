@@ -327,6 +327,11 @@
     t = t.replace(/ (formaggi?o?|sottilett[ae]|cheddar|mozzarell[ae]|scamorz[ae]|provol[ae]|fontina|emmental) (?:(?:un )?po |leggermente |appena |ben |tutto |tutta )?(?:fus[oaie]|sciolt[oaie]|filante|filanti|fondente|squagliat[oaie]) /g, ' $1 ');
     // «centrifuga di carota, mela e zenzero», «insalata mista di lattuga e carote»: quello che c'è dentro (03/12 sera)
     t = t.replace(/ (centrifuga|centrifughe|centrifugato|centrifugati|estratto|estratti|insalata mista|insalate miste|insalatona) (?:a base di|fatt[ao] (?:con|di)|di|d|alla|al|ai|alle|allo) /g, ' $1 con ');
+    // «insalata mista pomodorini e insalata» (06/12, detta senza «con»): sono le cose dentro l'insalata, non tre piatti
+    t = t.replace(/ (insalata mista|insalate miste|insalatona) ([a-zàèéìòù]+) /g, (m, a, w) => {
+      const r = rad(w);
+      return !/^(e|ed|con|condit|scondit|mist|grand|piccol|abbondant)/.test(w) && (INDICE.has(r) || SINGOLE.has(r)) ? ' ' + a + ' con ' + w + ' ' : m;
+    });
     // zuppe (03/12/2026 sera): «zuppa tradizionale Knorr composta da orzo perlato e farro», «a base di», «con dentro»,
     // «, era di orzo e farro», «zuppa Knorr di orzo e farro»: dicono com'è fatta la zuppa. Erano una ricetta di casa
     // (orzo 80 g + farro 80 g crudi, 552 kcal) o piatti a parte. Diventano «con», e la zuppa li assorbe. Resta una
@@ -840,6 +845,48 @@
       for (const v of sopra) voci.splice(voci.indexOf(v), 1);
     }
     for (const v of voci) delete v.suPizza;
+    // ---------------------------------------------------------------- l'insalata è una voce sola (06/12/2026)
+    // Sua segnalazione: «insalata mista pomodorini e insalata» contava insalata mista 210 g + pomodorini 150 + insalata
+    // 80, «continua a essere molto ambiguo come calcola l'insalata mista». Ora l'insalata è una voce sola, col nome
+    // che dice cosa c'è dentro («Insalata mista: insalata e pomodorini») e le parti in `dentro`, come la pizza; anche
+    // l'insalata mista detta da sola mostra le sue quattro verdure. Il condimento resta una voce a parte.
+    {
+      const r1 = x => Math.round(x * 10) / 10;
+      const parte = v => ({ cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c, gr: v.gr, fib: v.fib });
+      const daRicetta = (id, g) => { const c = PER_ID[id]; const f = g / 100;
+        return { cibo: id, nome: c.n, g: r1(g), k: Math.round(c.k * f), p: r1(c.p * f), c: r1(c.c * f), gr: r1(c.g * f), fib: r1((c.fib || 0) * f) }; };
+      const elenco = nomi => nomi.length > 1 ? nomi.slice(0, -1).join(', ') + ' e ' + nomi[nomi.length - 1] : nomi[0];
+      const corto = n => n.replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase();
+      const mista = PER_ID.insalata_mista;
+      const sueVerdure = v => mista.ric.map(([id, g]) => daRicetta(id, g * v.g / mista.d)).filter(x => PER_ID[x.cibo]);
+      for (const a of insalate) {
+        const qui = a.membri.filter(v => voci.includes(v) && !v.sconosciuto && v.cibo !== 'olio' && v.cibo !== 'condimento_insalata');
+        if (qui.length < 2) continue;
+        const parti = [];
+        for (const v of qui) if (v.cibo === 'insalata_mista' && !v.dentro) parti.push(...sueVerdure(v)); else parti.push(v.dentro ? v.dentro : parte(v));
+        const piatte = [].concat(...parti);
+        const somma = k => piatte.reduce((s, x) => s + (x[k] || 0), 0);
+        const testa = /insalatona/.test(a.voce.testo || '') ? 'Insalatona' : (/mist[ae]/.test(a.voce.testo || '') || a.voce.cibo === 'insalata_mista') ? 'Insalata mista' : 'Insalata';
+        const prima = qui[0];
+        const testi = [...new Set([a.voce].concat(qui).map(v => v.testo).filter(Boolean))];
+        Object.assign(prima, { cibo: testa === 'Insalata' ? 'insalata' : 'insalata_mista', nome: testa + ': ' + elenco(piatte.map(x => corto(x.nome))),
+          g: r1(somma('g')), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')),
+          stima: true, dentro: piatte, testo: testi.join(', '), dubbio: qui.some(v => v.dubbio) || undefined });
+        if (!prima.dubbio) delete prima.dubbio;
+        for (const v of qui.slice(1)) voci.splice(voci.indexOf(v), 1);
+      }
+      // «un'insalata mista» da sola: quello che conta dentro (insalata, pomodori, carote e cetrioli) si vede nel nome
+      for (const v of voci) if (v.cibo === 'insalata_mista' && !v.dentro && !v.sconosciuto) {
+        const piatte = sueVerdure(v);
+        Object.assign(v, { nome: 'Insalata mista: ' + elenco(piatte.map(x => corto(x.nome))), dentro: piatte });
+      }
+    }
+    // «cena al McDonald: big mac e crispy»: il McDonald's è il posto, non un panino in più (resta solo se non dice altro)
+    for (const v of voci.slice()) {
+      const t = (v.testo || '').trim();
+      if (v.cibo !== 'hamburger_panino' || !/(?:^|\s)ma?c\s*donald'?s?$/i.test(t) || /panin|burger|menu|men[uù]/i.test(t)) continue;
+      if (voci.some(w => w !== v && w.pasto === v.pasto && !w.sconosciuto)) voci.splice(voci.indexOf(v), 1);
+    }
     const conCalorie = voci.filter(v => v.sconosciuto || v.cibo !== 'senza_calorie');
     // «stanotte» detto la mattina dopo è la notte di ieri: lo decide l'app, che sa che ore sono
     const notte = giorno === 0 && / (stanotte|questa notte) /.test(t);
