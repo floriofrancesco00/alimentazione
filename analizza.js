@@ -881,6 +881,27 @@
         Object.assign(v, { nome: 'Insalata mista: ' + elenco(piatte.map(x => corto(x.nome))), dentro: piatte });
       }
     }
+    // ---------------------------------------------------------------- i grammi di un piatto di pasta sono la pasta (07/12/2026)
+    // Sua segnalazione: «120 g di pasta al pomodoro» faceva 188 kcal, cioè 120 g di piatto già condito. Lui pesa la pasta
+    // cruda: sono 120 g di pasta col suo sugo (396 g di piatto, 622 kcal). Vale per i piatti di pasta e riso, coi grammi
+    // detti fino a 200; oltre, o con «cotta», «condita», «il piatto», sono i grammi del piatto. Con «cruda» sempre la pasta.
+    for (const v of voci) {
+      const c = PER_ID[v.cibo];
+      if (!c || !c.ric || v.come !== 'peso' || v.dentro || v.ricetta || c.zuppa || /^(insalata_riso)$/.test(v.cibo)) continue;
+      const [base, gBase] = c.ric[0];
+      if (!/^(pasta|pasta_integrale|riso)$/.test(base) || gBase < 70) continue;
+      const t = (v.testo || '').toLowerCase();
+      const crudo = /\bcrud[aoie]|\bsecc[aoih]/.test(t);
+      if (!crudo && (v.g > 200 || /\bcott[aoie]|condit[aoie]|piatt[oi]|pront[aoie]|avanz/.test(t))) continue;
+      const f = v.g / gBase, r1 = x => Math.round(x * 10) / 10;
+      const dentro = c.ric.map(([id, g]) => { const ci = PER_ID[id]; const gg = g * f, q = gg / 100;
+        return { cibo: id, nome: ci.n, g: r1(gg), k: Math.round(ci.k * q), p: r1(ci.p * q), c: r1(ci.c * q), gr: r1(ci.g * q), fib: r1((ci.fib || 0) * q) }; });
+      const somma = k => dentro.reduce((s, x) => s + (x[k] || 0), 0);
+      const detti = v.g;
+      Object.assign(v, { nome: c.n + ' (' + Math.round(detti) + ' g di ' + (base === 'riso' ? 'riso crudo' : 'pasta cruda') + ')',
+        g: r1(c.d * f), n: r1(c.d * f), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')),
+        fib: r1(somma('fib')), stima: true, dentro });
+    }
     // «cena al McDonald: big mac e crispy»: il McDonald's è il posto, non un panino in più (resta solo se non dice altro)
     for (const v of voci.slice()) {
       const t = (v.testo || '').trim();

@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.07-1320';
-  const NOVITA = 'Hamburger vegetale e pasticcio (o lasagne) di pesce con le loro voci; sistemate le voci già salvate';
+  const VERSIONE = '2026.12.07-1401';
+  const NOVITA = 'I grammi di un piatto di pasta o di riso sono la pasta cruda: 120 g di pasta al pomodoro = 621 kcal, non 188. Sistemate anche le voci già salvate';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -733,7 +733,7 @@
     const parole = s => new Set((s || '').toLowerCase().split(/[^a-zàèéìòù]+/).filter(w => w.length > 3));
     try {
       const gruppi = new Map();
-      for (const v of stato.voci) if (v.gid && GIORNI.has(v.d) && !v.fisso && QUALI.test(v.testo || '')) {
+      for (const v of stato.voci) if (v.gid && (!GIORNI || GIORNI.has(v.d)) && !v.fisso && QUALI.test(v.testo || '')) {
         if (!gruppi.has(v.gid)) gruppi.set(v.gid, []);
         gruppi.get(v.gid).push(v);
       }
@@ -775,8 +775,14 @@
   // 07/12/2026, sua segnalazione: l'hamburger vegetale era un hamburger di manzo, il pasticcio di pesce del 06/12 lasagne
   // al ragù più 200 g di pesce. Stessa correzione una volta, dal 04 al 07/12.
   correggiUnaVolta('correzioni0712', new Set(['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']),
-    /vegetal|vegan|veggie|veg|di soia|di legumi|pasticcio|lasagn/i,
+    /vegetal|vegan|veggie|\bveg\b|di soia|di legumi|pasticcio|lasagn/i,
     /^(burger_vegetale|panino_burger_vegetale|lasagne_pesce)$/);
+  // 07/12/2026 pomeriggio, sua segnalazione: la pasta al pomodoro di oggi 188 kcal. «120 g di pasta al pomodoro» erano
+  // 120 g di piatto condito; sono 120 g di pasta cruda col sugo. Tutte le frasi con i grammi di un piatto di pasta o riso
+  // si rileggono una volta (le voci che ha corretto lui restano).
+  correggiUnaVolta('pasta0712', null,
+    /\d+\s*(?:g|gr|grammi|etti?)\b[^,.;]{0,25}(?:pasta|spaghett|penne|fusill|rigaton|maccheron|linguin|bucatin|tagliatell|orecchiett|trofie|paccheri|mezze maniche|farfalle|risott|carbonar|amatrician|gricia|cacio|paella)/i,
+    /^$/);
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
