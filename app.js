@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.06-1501';
-  const NOVITA = 'Whisky, negroni, gin tonic e gomme da masticare con le loro voci; tortelli di zucca e vellutata; McDonald’s coi valori ufficiali (il posto non è più un panino in più); l’insalata è una voce sola che dice cosa c’è dentro. Sistemate le voci dal 3 al 6 dicembre';
+  const VERSIONE = '2026.12.07-1320';
+  const NOVITA = 'Hamburger vegetale e pasticcio (o lasagne) di pesce con le loro voci; sistemate le voci già salvate';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -728,11 +728,8 @@
   // erano finite sull'alimento sbagliato (Vigorsol su «Caramelle», negroni su «Superalcolico»…) prendono l'alimento
   // nuovo, coi grammi e i valori della lettura nuova; poi il resto della frase si rilegge come «Aggiorna le voci
   // vecchie». Le voci aggiunte a mano e i fissi non si toccano.
-  (function correzioni0612() {
-    if (stato.correzioni0612) return;
-    const GIORNI = new Set(['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
-    const QUALI = /whisk|negroni|gin ?tonic|vigorsol|air ?action|chewing|gomm|tortell|vellutat|passato di verdur|ma?c ?donald|big ?mac|crispy|ricche|insalat/i;
-    const NUOVI = /^(whisky|gin|vodka|rum|negroni|gin_tonic|cocktail|gomme|tortelli_zucca|vellutata|crispy_mcbacon|ricche_cheese_bacon|ricche_cheddar|big_mac|insalata_mista|insalata)$/;
+  function correggiUnaVolta(flag, GIORNI, QUALI, NUOVI) {
+    if (stato[flag]) return;
     const parole = s => new Set((s || '').toLowerCase().split(/[^a-zàèéìòù]+/).filter(w => w.length > 3));
     try {
       const gruppi = new Map();
@@ -743,16 +740,22 @@
       for (const [gid, voci] of gruppi) {
         let nuove;
         try { nuove = A.analizza(voci[0].testo).voci.filter(x => !x.sconosciuto && x.g > 0); } catch (e) { continue; }
+        const usate = new Set(), doppie = new Set();
         for (const v of voci) {
-          if (!sua(v) || v.mano || !QUALI.test(v.pezzo || v.testo || '')) continue;
+          if (!sua(v) || v.mano) continue;   // anche il «pesce» del pasticcio: conta che diventi un alimento nuovo
           const pv = parole(v.pezzo);
-          const x = nuove.find(y => y.testo === v.pezzo) || nuove.find(y => [...parole(y.testo)].some(w => pv.has(w)));
+          const simile = y => y.testo === v.pezzo || [...parole(y.testo)].some(w => pv.has(w));
+          const x = nuove.find(y => !usate.has(y) && y.testo === v.pezzo) || nuove.find(y => !usate.has(y) && simile(y)) || nuove.find(simile);
           if (!x || x.cibo === v.cibo || !NUOVI.test(x.cibo)) continue;
+          // «pasticcio di pesce» erano due voci (lasagne + pesce): la seconda era un pezzo della stessa cosa
+          if (usate.has(x)) { doppie.add(v.id); continue; }
+          usate.add(x);
           const nv = vocePronta(x, 0, gid, v.d, v.t || Date.now(), v.pasto, v.testo);
           Object.assign(v, { cibo: nv.cibo, nome: nv.nome, g: nv.g, k: nv.k, p: nv.p, c: nv.c, gr: nv.gr, fib: nv.fib, stima: nv.stima,
             come: nv.come, unita: nv.unita, n: nv.n, misura: nv.misura, dentro: nv.dentro, iv: A.VERSIONE });
           delete v.scelto; delete v.toccata; delete v.confermato;
         }
+        if (doppie.size) stato.voci = stato.voci.filter(v => !doppie.has(v.id));
       }
       aggiornate.clear();
       const lista = vociDaAggiornare().filter(f => gruppi.has(f.gid));
@@ -763,9 +766,17 @@
         stato.voci = stato.voci.filter(x => !via.has(x.id)).concat(nuove);
       }
     } catch (e) { /* se qualcosa non va, resta la carta «Aggiorna le voci vecchie» */ }
-    stato.correzioni0612 = true;
+    stato[flag] = true;
     scrivi(); riletture.clear(); aggiornate.clear();
-  })();
+  }
+  correggiUnaVolta('correzioni0612', new Set(['2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']),
+    /whisk|negroni|gin ?tonic|vigorsol|air ?action|chewing|gomm|tortell|vellutat|passato di verdur|ma?c ?donald|big ?mac|crispy|ricche|insalat/i,
+    /^(whisky|gin|vodka|rum|negroni|gin_tonic|cocktail|gomme|tortelli_zucca|vellutata|crispy_mcbacon|ricche_cheese_bacon|ricche_cheddar|big_mac|insalata_mista|insalata)$/);
+  // 07/12/2026, sua segnalazione: l'hamburger vegetale era un hamburger di manzo, il pasticcio di pesce del 06/12 lasagne
+  // al ragù più 200 g di pesce. Stessa correzione una volta, dal 04 al 07/12.
+  correggiUnaVolta('correzioni0712', new Set(['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07']),
+    /vegetal|vegan|veggie|veg|di soia|di legumi|pasticcio|lasagn/i,
+    /^(burger_vegetale|panino_burger_vegetale|lasagne_pesce)$/);
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
