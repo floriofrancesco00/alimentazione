@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.07-1401';
-  const NOVITA = 'I grammi di un piatto di pasta o di riso sono la pasta cruda: 120 g di pasta al pomodoro = 621 kcal, non 188. Sistemate anche le voci già salvate';
+  const VERSIONE = '2026.12.08-1235';
+  const NOVITA = 'Würstel al formaggio, gingerino, latte vegetale e panettone con le gocce hanno la loro voce; capisce i nomi con una lettera sbagliata; sistemate le voci dall’1 all’8 dicembre';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -741,12 +741,22 @@
         let nuove;
         try { nuove = A.analizza(voci[0].testo).voci.filter(x => !x.sconosciuto && x.g > 0); } catch (e) { continue; }
         const usate = new Set(), doppie = new Set();
+        // 08/12/2026: prima le voci che la frase riletta conferma (stesso alimento), così una voce in più («1 gianduiotto
+        // cioccolatino»: gianduiotto + cioccolato) diventa un doppione da togliere e non un secondo gianduiotto; poi dalla più
+        // grande, che si prende la voce nuova (il panettone, non le gocce di cioccolato). Le voci non sue la prenotano
+        // soltanto: le rilegge «Aggiorna le voci vecchie» qui sotto
+        const confermate = new Set();
         for (const v of voci) {
-          if (!sua(v) || v.mano) continue;   // anche il «pesce» del pasticcio: conta che diventi un alimento nuovo
+          const y = nuove.find(z => !usate.has(z) && z.cibo === v.cibo);
+          if (y) { usate.add(y); confermate.add(v); }
+        }
+        for (const v of voci.slice().sort((a, b) => (b.g || 0) - (a.g || 0))) {
+          if (confermate.has(v) || v.mano) continue;   // anche il «pesce» del pasticcio: conta che diventi un alimento nuovo
           const pv = parole(v.pezzo);
           const simile = y => y.testo === v.pezzo || [...parole(y.testo)].some(w => pv.has(w));
           const x = nuove.find(y => !usate.has(y) && y.testo === v.pezzo) || nuove.find(y => !usate.has(y) && simile(y)) || nuove.find(simile);
           if (!x || x.cibo === v.cibo || !NUOVI.test(x.cibo)) continue;
+          if (!sua(v)) { usate.add(x); continue; }
           // «pasticcio di pesce» erano due voci (lasagne + pesce): la seconda era un pezzo della stessa cosa
           if (usate.has(x)) { doppie.add(v.id); continue; }
           usate.add(x);
@@ -783,6 +793,12 @@
   correggiUnaVolta('pasta0712', null,
     /\d+\s*(?:g|gr|grammi|etti?)\b[^,.;]{0,25}(?:pasta|spaghett|penne|fusill|rigaton|maccheron|linguin|bucatin|tagliatell|orecchiett|trofie|paccheri|mezze maniche|farfalle|risott|carbonar|amatrician|gricia|cacio|paella)/i,
     /^$/);
+  // 08/12/2026, controllo delle sue giornate: il würstel ripieno contava anche 40 g di formaggio, il gingerino era un
+  // ginger ale, il latte vegetale latte vaccino, il panettone con le gocce e «1 gianduiotto cioccolatino» avevano 20 g di
+  // cioccolato al latte in più, le gomme del 03/12 erano caramelle. Una volta, dal 01 all'08/12.
+  correggiUnaVolta('correzioni0812', new Set(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']),
+    /wuestel|w[uü]e?rstel col|gingerin|vegetlae|latte vegetal|panettone con gocce|gianduiott|vigorsol|air ?action/i,
+    /^(wurstel_formaggio|gingerino|latte_vegetale|panettone_cioccolato|gianduiotto|gomme)$/);
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;

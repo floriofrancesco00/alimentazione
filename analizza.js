@@ -209,6 +209,9 @@
   // ------------------------------------------------------------------ l'indice degli alimenti
   let CIBI = [], PER_ID = {}, INDICE = new Map(), SINGOLE = new Map(), FRASI_SEP = [], MAX_LUNG = 1;
   let PORZ_MIE = {};   // { 'pasta': 120, 'pasta|piatto': 120 }: le porzioni corrette a mano
+  // per i nomi scritti con una lettera sbagliata (08/12/2026): tutte le radici dei nomi, e i nomi di due o più parole
+  // per la parte senza l'ultima (SEGUE) o senza la prima (PRECEDE)
+  let PAROLE_NOTE = new Set(), SEGUE = new Map(), PRECEDE = new Map();
   // la chiave di un nome: le radici delle parole che contano, in fila
   const chiave = t => norm(t).split(' ').filter(p => p && !vuota(p) && !SEPARATORI.has(p)).map(rad);
 
@@ -217,12 +220,15 @@
     CIBI = (cibi || []).concat(extra.cibiMiei || []);
     PER_ID = {};
     INDICE = new Map(); SINGOLE = new Map(); FRASI_SEP = []; MAX_LUNG = 1;
+    PAROLE_NOTE = new Set(); SEGUE = new Map(); PRECEDE = new Map();
     PORZ_MIE = Object.assign({}, extra.porzioni || {});
     IGNORA = new Set((extra.ignora || []).map(w => norm(w)));
     const metti = (testo, c, debole, imparato) => {
       const k = chiave(testo);
       if (!k.length) return;
       const id = k.join(' ');
+      for (const p of k) PAROLE_NOTE.add(p);
+      for (const p of norm(testo).split(' ')) PAROLE_NOTE.add(rad(p));
       // i nomi con dentro un separatore si incollano prima di dividere la frase («pasta e fagioli»)
       const tutte = norm(testo).split(' ').filter(p => p !== ',' && p !== ';');
       if (tutte.some(p => SEPARATORI.has(p)) && !FRASI_SEP.some(f => f.c === c && f.parole.join(' ') === tutte.map(rad).join(' ')))
@@ -245,7 +251,18 @@
       if (c) metti(im.parole, c, false, true);
     }
     FRASI_SEP.sort((a, b) => b.parole.length - a.parole.length);
+    for (const [id, hit] of INDICE) {
+      if (hit.n < 2 || hit.debole) continue;
+      const k = id.split(' ');
+      const testa = k.slice(0, -1).join(' '), coda = k.slice(1).join(' ');
+      if (!SEGUE.has(testa)) SEGUE.set(testa, []);
+      SEGUE.get(testa).push({ w: k[k.length - 1], hit });
+      if (!PRECEDE.has(coda)) PRECEDE.set(coda, []);
+      PRECEDE.get(coda).push({ w: k[0], hit });
+    }
   }
+  // una parola scritta male che il nome conosce: ignota, lunga almeno 5 lettere, a una lettera (due se è lunga) da quella giusta
+  const scrittaMale = (r, giusta) => r.length >= 5 && !PAROLE_NOTE.has(r) && r !== giusta && distanza(r, giusta) <= (r.length >= 7 ? 2 : 1);
 
   // distanza fra due parole, fino a 2 (oltre non serve)
   function distanza(a, b) {
@@ -440,6 +457,23 @@
         if (ok) { incollate[i] = { c: f.c, fine: i + n }; break; }
       }
     }
+    // «un wuestel col formaggio dentro» (08/12/2026): un nome con «con» dentro e una parola scritta male non si incollava,
+    // e il formaggio diventava 40 g in più. Una parola sola sbagliata, in un nome di almeno tre parole
+    for (let i = 0, coperta = 0; i < parole.length; i++) {
+      if (incollate[i]) { coperta = incollate[i].fine; continue; }
+      if (i < coperta) continue;
+      for (const f of FRASI_SEP) {
+        const n = f.parole.length;
+        if (n < 3 || i + n > parole.length || incollate.slice(i, i + n).some(Boolean)) continue;
+        let male = 0;
+        for (let j = 0; j < n && male < 2; j++) {
+          if (radici[i + j] === f.parole[j]) continue;
+          if (SEPARATORI.has(f.parole[j]) || !scrittaMale(radici[i + j], f.parole[j])) { male = 2; break; }
+          male++;
+        }
+        if (male === 1) { incollate[i] = { c: f.c, fine: i + n, sentito: parole.slice(i, i + n).join(' ') }; coperta = i + n; break; }
+      }
+    }
 
     // pezzi fra un separatore e l'altro
     const pezzi = [];
@@ -454,7 +488,8 @@
       const p = parole[i];
       if (/^¤\d+$/.test(p)) { chiudi('¤'); pezzi.push({ parole: [], pasto: pastoOra, ricetta: +p.slice(1) }); continue; }
       if (incollate[i]) {
-        corrente.parole.push({ p: parole.slice(i, incollate[i].fine).join(' '), r: '#' + incollate[i].c.id, incollata: incollate[i].c });
+        corrente.parole.push({ p: parole.slice(i, incollate[i].fine).join(' '), r: '#' + incollate[i].c.id, incollata: incollate[i].c,
+          sentito: incollate[i].sentito });
         i = incollate[i].fine - 1;
         continue;
       }
@@ -1222,7 +1257,7 @@
     const usate = new Array(n).fill(false);
     const cibiTrovati = [];   // { c, da, a, debole, incerto }
     // 1. nomi incollati
-    parole.forEach((w, i) => { if (w.incollata) { cibiTrovati.push({ c: w.incollata, da: i, a: i + 1, nomeParole: w.p }); usate[i] = true; } });
+    parole.forEach((w, i) => { if (w.incollata) { cibiTrovati.push({ c: w.incollata, da: i, a: i + 1, nomeParole: w.p, incerto: !!w.sentito }); usate[i] = true; } });
     // 2. nomi esatti, dal più lungo: si confrontano solo le parole che contano, saltando quelle vuote
     const utili = [];   // indici delle parole che contano
     parole.forEach((w, i) => { if (!w.incollata && !vuota(w.p) && !(w.p in MISURE && !SINGOLE.has(w.r))) utili.push(i); });
@@ -1235,9 +1270,35 @@
         const k = idx.map(i => parole[i].r).join(' ');
         const hit = INDICE.get(k);
         if (!hit) continue;
-        cibiTrovati.push({ c: hit.c, da: idx[0], a: idx[idx.length - 1] + 1, debole: hit.debole, lung, nomeParole: idx.map(i => parole[i].p).join(' ') });
+        cibiTrovati.push({ c: hit.c, da: idx[0], a: idx[idx.length - 1] + 1, debole: hit.debole, lung, chiave: k, nomeParole: idx.map(i => parole[i].p).join(' ') });
         idx.forEach(i => { usate[i] = true; });
       }
+    }
+    // 2b. un nome di più parole con una parola scritta male accanto (08/12/2026: «latte vegetlae» era latte vaccino):
+    //     la parola sbagliata è ignota e a una lettera (due se è lunga) da quella del nome; se due nomi vanno bene uguale, niente
+    const ignotaQui = j => j >= 0 && j < n && !usate[j] && !parole[j].incollata && !vuota(parole[j].p) && numero(parole[j].p) === null &&
+      !unitaDi(parole[j].p) && !(parole[j].p in MISURE) && !/^\d/.test(parole[j].p);
+    const migliore = (cand, r) => {
+      const buoni = (cand || []).filter(x => scrittaMale(r, x.w)).map(x => ({ x, d: distanza(r, x.w) }));
+      if (!buoni.length) return null;
+      const dmin = Math.min(...buoni.map(b => b.d));
+      const ok = buoni.filter(b => b.d === dmin);
+      return new Set(ok.map(b => b.x.hit.c.id)).size === 1 ? ok[0].x.hit : null;
+    };
+    for (const x of cibiTrovati) {
+      if (!x.chiave || x.debole) continue;
+      let j = x.a; while (j < n && j < x.a + 2 && vuota(parole[j].p) && !usate[j]) j++;
+      let hit = ignotaQui(j) ? migliore(SEGUE.get(x.chiave), parole[j].r) : null;
+      if (hit) { x.nomeParole = parole.slice(x.da, j + 1).map(w => w.p).join(' '); x.a = j + 1; }
+      else {
+        j = x.da - 1; while (j >= 0 && j > x.da - 3 && vuota(parole[j].p) && !usate[j]) j--;
+        hit = ignotaQui(j) ? migliore(PRECEDE.get(x.chiave), parole[j].r) : null;
+        if (hit) { x.nomeParole = parole.slice(j, x.a).map(w => w.p).join(' '); x.da = j; }
+      }
+      if (!hit) continue;
+      usate[j] = true;
+      Object.assign(x, { c: hit.c, incerto: true, chiave: null });
+      for (let i = x.da; i < x.a; i++) usate[i] = true;
     }
     // 3. i deboli valgono solo da soli
     const forti = cibiTrovati.filter(x => !x.debole);
@@ -1508,7 +1569,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 10, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 11, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
