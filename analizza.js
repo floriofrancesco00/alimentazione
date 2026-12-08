@@ -187,6 +187,15 @@
   const SEPARATORI = new Set([',', ';', '+', 'e', 'ed', 'con', 'col', 'coi', 'piu', 'poi', 'insieme', '.', 'accompagnato',
     'accompagnata', 'contorno']);
   const CON = new Set(['con', 'col', 'coi']);
+  // quanti pezzi sono (08/12/2026 sera): coi grammi detti («panino 150 g», «insalata 200 g», «hamburger 200 g») il numero
+  // sono i grammi, non i pezzi. Erano 150 panini (12 kg di pane), 16 kg di insalata, 6 kg di formaggio su un hamburger.
+  const pezziDi = v => v.come === 'peso' || v.come === 'grammi' || /^(g|gr|grammi|kg|etti?|chil[oi]|ml|cl|l|litr[oi]|millilitri)$/.test(v.unita || '') ? 1 : Math.max(1, v.n || 1);
+  // i formati di pasta (08/12/2026 sera): davanti a un condimento conosciuto sono «pasta»
+  const FORMATI = 'pasta|spaghetti|spaghettini|spaghettoni|penne|pennette|fusilli|rigatoni|maccheroni|linguine|farfalle|' +
+    'mezze maniche|mezzemaniche|paccheri|orecchiette|bucatini|tortiglioni|sedanini|trofie|ditalini|conchiglie|casarecce|' +
+    'strozzapreti|ziti|calamarata|mafaldine|bigoli|pici|tonnarelli|gnocchetti sardi|gnocchetti|malloreddus|fregola|' +
+    'tagliatelle|fettuccine|pappardelle|tagliolini|maltagliati|vermicelli|lumaconi|chitarra|spaghetti alla chitarra|' +
+    'reginette|garganelli|cavatelli|fusilloni|penne rigate|pipe|gramigna|stelline|anelletti';
   // «caffè senza zucchero», «a pranzo niente pasta»: quello che segue non si conta (02/12/2026)
   const NEGA = new Set(['senza', 'niente', 'nessun', 'nessuna', 'nessuno', 'perche', 'siccome', 'poiche']);
 
@@ -245,6 +254,14 @@
       metti(c.n, c, false);
       for (const s of c.s || []) metti(s, c, false);
       for (const s of c.sd || []) metti(s, c, true);
+    }
+    // 08/12/2026 sera: ogni piatto di pasta si può dire anche con la pasta integrale («pasta integrale al pomodoro»)
+    for (const c of CIBI) {
+      if (!c.ric || !/^(pasta|pasta_integrale)$/.test((c.ric[0] || [])[0]) || c.zuppa) continue;
+      for (const s of c.s || []) {
+        const m = /^pasta (al|alla|allo|ai|agli|alle|all|in) (.+)$/.exec(norm(s));
+        if (m) metti('pasta integrale ' + m[1] + ' ' + m[2], c, false);
+      }
     }
     for (const im of extra.imparati || []) {
       const c = PER_ID[im.cibo];
@@ -321,6 +338,37 @@
         return ' ' + ((numero(n) || 1) + 0.5) + ' ' + (u || '');
       });
 
+    // formati di pasta (08/12/2026 sera). Sua critica: la pasta va contata bene sempre. «120 g di fusilli al pomodoro»,
+    // «rigatoni al ragù», «pasta con le zucchine», «spaghetti integrali al sugo» erano 120 g di pasta + una porzione
+    // fissa di sugo (senza olio né formaggio, e uguale per 80 o per 350 g di pasta): i piatti di pasta conosciuti li
+    // conoscevano solo con «pasta» o con il formato scritto nella ricetta. Qualsiasi formato, integrale o no, davanti al
+    // condimento di un piatto di pasta che l'app conosce diventa quel piatto, e i grammi restano la pasta cruda.
+    t = t.replace(new RegExp(' (' + FORMATI + ')(?: (integral[ei]))? (al|alla|allo|ai|agli|alle|all|in|col|coi|con(?: il| la| lo| i| gli| le| l)?) ((?:[a-z]+ ){1,4})', 'g'),
+      (m, f, integ, conn, resto) => {
+        const parole = resto.trim().split(' ');
+        // un nome che l'app conosce già così com'è detto vince («bigoli in salsa» è il piatto veneto, non pasta al sugo)
+        let conosciuto = null;
+        for (let k = parole.length; k >= 1 && !conosciuto; k--)
+          conosciuto = INDICE.get(chiave(f + (integ ? ' ' + integ : '') + ' ' + parole.slice(0, k).join(' ')).join(' ')) || null;
+        for (let k = parole.length; k >= 1; k--) {
+          const chiaveResto = parole.slice(0, k).filter(p => !vuota(p) && !SEPARATORI.has(p)).map(rad);
+          if (!chiaveResto.length) continue;
+          const hit = INDICE.get(['past'].concat(integ ? ['integral'] : [], chiaveResto).join(' '));
+          if (!hit || hit.debole || !hit.c.ric || !/^(pasta|pasta_integrale)$/.test((hit.c.ric[0] || [])[0])) continue;
+          if (conosciuto && conosciuto.c !== hit.c) return m;
+          const lega = /^(col|coi|con)/.test(conn) ? 'al' : conn;
+          return ' pasta' + (integ ? ' integrale' : '') + ' ' + lega + ' ' + parole.slice(0, k).join(' ') + ' ' + parole.slice(k).join(' ') + (k < parole.length ? ' ' : '');
+        }
+        return m;
+      });
+    // «un panino da 150 g» (08/12/2026 sera): «panino» è anche la misura di un panino di qualcosa («un panino da 150 g di
+    // pane»); da solo o prima di «con» è il panino, e spariva del tutto (con «con prosciutto» restava solo il prosciutto)
+    t = t.replace(/ (panin[oi]) da (\d+(?:\.\d+)? ?(?:g|gr|grammi)) (?=con |col |coi |[,.;] |e |$)/g, ' $1 di $2 ');
+    // «gelato al pistacchio e cioccolato», «cono fragola e limone» (08/12/2026 sera): il secondo è un altro gusto, non
+    // 120 g di cioccolato in più
+    for (let i = 0; i < 3; i++)
+      t = t.replace(/ ((?:gelat[oi]|con[oi]|coppett[ae]|copp[ae]|pallin[ae]|vaschett[ae]) (?:(?:al|alla|allo|ai|alle|all|gusto|gusti|ai gusti) )?(?:[a-z]+ (?:al|alla|allo|ai|alle|all) )*[a-z]+) (?:e|ed) (?:(?:al|alla|allo|ai|alle|all) )?(?=[a-z])(?!(?:un|una|uno|due|tre|quattro|poi|dopo|anche|del|della|dei|delle|degli|il|la|lo|le|gli|i)\b)/g,
+        (m, primo) => / (al|alla|allo|ai|alle|all|gusto|gusti) /.test(' ' + primo + ' ') ? ' ' + primo + ' al ' : m);
     // panini e pizze (03/12/2026 sera)
     // «pizza ai 4 formaggi», «quattro stagioni»: il numero fa parte del nome (erano quattro pizze)
     t = t.replace(/ (?:4|quattro) (formaggi|stagioni) /g, ' quattro$1 ');
@@ -555,7 +603,7 @@
         } else if (pz.dopoCon && prima.paroleNome === 'panino' && prima.cibo === 'panino_crudo' && !trovate[0].sconosciuto) {
           // «un panino con la bresaola»: il panino è il pane, la bresaola a parte
           const pasto = prima.pasto;
-          Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto, paroleNome: 'panino' });
+          Object.assign(prima, misura(PER_ID.pane, pezziDi(prima), 'panino', 1, prima.testo), { pasto, paroleNome: 'panino' });
         } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || cp.cat === 'piatti')) {
           const ingredienti = new Set((cp.ric || []).flatMap(([id]) => [id, (PER_ID[id] || {}).crudo].filter(Boolean)));
           const insalata = /^insalata/.test(cp.id);
@@ -643,7 +691,7 @@
           // la lista continua anche senza «con»: «insalata, carote e cetrioli»
           if (!pz.dopoCon && !((pz.dopoE || pz.dopoVirgola) && !art)) return false;
           aperto = { tipo, voce: prima, cp, pzPasto: pz.pasto, messe: new Set([prima.cibo]), membri: [], condito: false, base: null,
-            quota: cp.ric ? prima.g / cp.d : (prima.n && prima.n > 1 ? prima.n : 1) };
+            quota: cp.ric ? prima.g / cp.d : pezziDi(prima) };
           return mescola(pz, k, trovate, art);
         }
         // senza «con» si apre solo un panino detto col nome («panino con prosciutto e mozzarella»: il «con» è nel nome)
@@ -651,11 +699,14 @@
         aperto = { tipo, voce: prima, cp, pzPasto: pz.pasto, descritto: false, ass: [], debole: !pz.dopoCon,
           // più panini, più farcitura; due fette di pane fanno un panino
           quota: tipo === 'pizza' ? prima.g / (cp.ric ? cp.d : 330) : cp.ric ? prima.g / cp.d :
-            /^fett/.test(prima.unita || '') ? Math.max(1, (prima.n || 1) / 2) : (prima.n || 1), messe: new Set() };
+            /^fett/.test(prima.unita || '') ? Math.max(1, (prima.n || 1) / 2) :
+            // 08/12/2026 sera: «hamburger di manzo 200 g con pane e formaggio» erano 200 hamburger di farcitura (6 kg di
+            // formaggio, 23.580 kcal): i grammi detti sono un pezzo solo, non il numero dei pezzi
+            pezziDi(prima), messe: new Set() };
         // «panino con…»: il panino è il pane
         if (prima.cibo === 'panino_crudo' && /^panin[oi]$/.test(prima.paroleNome)) {
-          Object.assign(prima, misura(PER_ID.pane, prima.n || 1, 'panino', 1, prima.testo), { pasto: prima.pasto, paroleNome: 'panino' });
-          Object.assign(aperto, { cp: PER_ID.pane, descritto: true, quota: prima.n || 1 });
+          Object.assign(prima, misura(PER_ID.pane, pezziDi(prima), 'panino', 1, prima.testo), { pasto: prima.pasto, paroleNome: 'panino' });
+          Object.assign(aperto, { cp: PER_ID.pane, descritto: true, quota: pezziDi(prima) });
         }
       } else if (aperto.tipo === 'insalata' || aperto.tipo === 'centrifuga') return mescola(pz, k, trovate, art);
       else if (art && !aperto.descritto) { aperto = null; return false; }
@@ -922,6 +973,17 @@
     // 08/12/2026, sua regola definitiva («non voglio mai più vedere questi errori»): «350 g di pasta al ragù» faceva 574 kcal
     // perché sopra i 200 g si leggevano i grammi del piatto. I grammi detti sono SEMPRE la pasta (o il riso) cruda, quanti
     // che siano; i grammi del piatto solo se lo dice lui: «cotta», «pronta», «avanzi», «il piatto pesava».
+    // «pasta al pomodoro, circa 100 grammi di pasta» (08/12/2026 sera): i grammi detti dopo sono la pasta di quel piatto,
+    // non altri 100 g di pasta in bianco (contava il piatto intero più la pasta)
+    for (let i = 1; i < voci.length; i++) {
+      const w = voci[i], v = voci[i - 1], c = PER_ID[v.cibo];
+      if (!/^(pasta|pasta_integrale|riso)$/.test(w.cibo) || w.come !== 'peso' || !c || !c.ric || v.come === 'peso' || v.dentro || v.pasto !== w.pasto) continue;
+      const base = (c.ric[0] || [])[0];
+      if (!(w.cibo === 'riso' ? base === 'riso' : /^(pasta|pasta_integrale)$/.test(base)) || (c.ric[0] || [])[1] < 70) continue;
+      if (!/^(?:(?:circa|sono|erano|era|di|da|tipo|quasi|piu o meno|cioe|e) )*\d+(?:\.\d+)? ?(?:g|gr|grammi|etti?)(?: (?:di|d))? [a-z ]{3,40}$/.test((w.testo || '').trim())) continue;
+      Object.assign(v, { g: w.g, come: 'peso', testo: v.testo + ', ' + w.testo });
+      voci.splice(i, 1); i--;
+    }
     for (const v of voci) {
       const c = PER_ID[v.cibo];
       if (!c || !c.ric || v.come !== 'peso' || v.dentro || v.ricetta || c.zuppa || /^(insalata_riso)$/.test(v.cibo)) continue;
@@ -931,11 +993,13 @@
       const crudo = /\bcrud[aoie]|\bsecc[aoih]/.test(t);
       if (!crudo && /\bcott[aoie]|\bpront[aoie]|avanz|piatto (?:pesava|pesa|era di|da \d)/.test(t)) continue;
       const f = v.g / gBase, r1 = x => Math.round(x * 10) / 10;
-      const dentro = c.ric.map(([id, g]) => { const ci = PER_ID[id]; const gg = g * f, q = gg / 100;
+      // «pasta integrale al pomodoro»: la pasta della ricetta è quella integrale (08/12/2026 sera)
+      const integrale = base === 'pasta' && /\bintegral[ei]\b/.test(t) && PER_ID.pasta_integrale;
+      const dentro = c.ric.map(([id0, g], i) => { const id = i === 0 && integrale ? 'pasta_integrale' : id0; const ci = PER_ID[id]; const gg = g * f, q = gg / 100;
         return { cibo: id, nome: ci.n, g: r1(gg), k: Math.round(ci.k * q), p: r1(ci.p * q), c: r1(ci.c * q), gr: r1(ci.g * q), fib: r1((ci.fib || 0) * q) }; });
       const somma = k => dentro.reduce((s, x) => s + (x[k] || 0), 0);
       const detti = v.g;
-      Object.assign(v, { nome: c.n + ' (' + Math.round(detti) + ' g di ' + (base === 'riso' ? 'riso crudo' : 'pasta cruda') + ')',
+      Object.assign(v, { nome: c.n + ' (' + Math.round(detti) + ' g di ' + (base === 'riso' ? 'riso crudo' : integrale ? 'pasta integrale cruda' : 'pasta cruda') + ')',
         g: r1(c.d * f), n: r1(c.d * f), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')),
         fib: r1(somma('fib')), stima: true, dentro });
     }
@@ -957,6 +1021,9 @@
     'quindici|sedici|diciassette|diciotto|diciannove|venti|ventuno|ventidue|ventitre)(?: (?:e mezza|e mezzo|e un quarto|' +
     'e trenta|e quindici|e quarantacinque|e dieci|e venti|[0-5]\\d))? ';
   const GUSTO = new Set(['al', 'alla', 'allo', 'all', 'ai', 'alle', 'agli', 'gusto', 'aroma', 'sapore']);
+  const DI_PAROLE = new Set(['di', 'd', 'del', 'della', 'dello', 'dei', 'delle', 'degli']);
+  // i prodotti dopo i quali «di …» dice di cosa sono fatti, non un alimento in più (08/12/2026 sera)
+  const DI_GUSTO = /^(marmellata|crackers|gallette|grissini|fette_biscottate|pane|piadina|focaccia|farina|olio|pancake|biscotti|torta|crostata|budino|yogurt|skyr|kefir|gelato|barretta|wafer|cornflakes|muesli|granola|succo)$/;
   // aggettivi che accompagnano un cibo senza cambiarlo: rimasti fuori da un nome, non sono parole «non capite» (02/12/2026)
   const INNOCUE = new Set(('salato salata salati salate dolce dolci lungo lunga corto ristretto caldo calda caldi calde freddo ' +
     'fredda freddi fredde tiepido tiepida fresco fresca freschi fresche buono buona buoni buone classico classica normale ' +
@@ -1341,10 +1408,17 @@
     //     in più. «pasta al pomodoro»: è il sugo (passata), non pomodori freschi.
     for (let j = 1; j < scelti.length; j++) {
       const a = scelti[j - 1], b = scelti[j];
-      if (a.diventaUnita || b.diventaUnita || a.gusto) continue;
+      if (a.diventaUnita || b.diventaUnita) continue;
       const tra = parole.slice(a.a, b.da).map(w => w.p);
-      if (!tra.length || !tra.every(p => GUSTO.has(p))) continue;
-      const base = ['bevande', 'integratori', 'dolci'].includes(a.c.cat) || /^(yogurt|skyr|kefir|budino|gelato|latte|porridge|cornetto|merendina)/.test(a.c.id);
+      // un gusto dopo un gusto è ancora un gusto («gelato al pistacchio al cioccolato»)
+      if (a.gusto) { if (tra.length && tra.every(p => GUSTO.has(p)) && !['carne', 'pesce', 'salumi', 'uova'].includes(b.c.cat)) b.gusto = true; continue; }
+      // 08/12/2026 sera: anche «di» dopo un prodotto che dice di cosa è fatto o che gusto ha («marmellata di fragole» era
+      // marmellata + 150 g di fragole, «crackers di riso» crackers + 80 g di riso crudo, «pane all'avena» pane + 50 g di
+      // fiocchi, «pancake di avena», «succo di pera» un succo e una pera)
+      const conDi = DI_GUSTO.test(a.c.id) || ['bevande', 'integratori', 'dolci'].includes(a.c.cat);
+      if (!tra.length || !tra.every(p => GUSTO.has(p) || (conDi && DI_PAROLE.has(p)))) continue;
+      const base = ['bevande', 'integratori', 'dolci'].includes(a.c.cat) || DI_GUSTO.test(a.c.id) ||
+        /^(yogurt|skyr|kefir|budino|gelato|latte|porridge|cornetto|merendina)/.test(a.c.id);
       if (base && !['carne', 'pesce', 'salumi', 'uova'].includes(b.c.cat)) b.gusto = true;
       else if (/^(pasta|gnocchi|riso|tortellini|couscous|farro|orzo)/.test(a.c.id) && /^pomodor/.test(b.c.id) && PER_ID.passata) { b.c = PER_ID.passata; b.sugo = true; }
       else if (/^(pasta|gnocchi|riso|tortellini|couscous|farro|orzo)/.test(a.c.id) && /^(ragu|pesto|passata|besciamella)$/.test(b.c.id)) b.sugo = true;
@@ -1571,7 +1645,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 11, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 12, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

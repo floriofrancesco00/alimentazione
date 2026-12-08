@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.08-1338';
-  const NOVITA = 'La pasta e il riso detti in grammi sono sempre crudi, a qualsiasi peso: 350 g al ragù = circa 1.890 kcal. Sistemate la pasta già salvata, la torta rosegota del 7/12 (300 g) e le Vigorsol';
+  const VERSIONE = '2026.12.08-1724';
+  const NOVITA = 'Bevande vegetali (avena e nocciola, riso, cocco), ogni formato di pasta col suo sugo e grammi sempre crudi, errori dei grammi su panini e insalate';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -838,6 +838,24 @@
     stato.sistemate0812 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
+  // 08/12/2026 sera, sua critica («impegnati, devi fare le cose fatte bene»): controllo largo dell'interprete. Le bevande
+  // vegetali erano latte vaccino + la pianta come cibo («latte di nocciole e avena» 516 kcal invece di 189); i formati di
+  // pasta col condimento («fusilli al pomodoro», «pasta con zucchine») una porzione fissa di sugo senza olio; la pasta al
+  // forno e la pasta fredda pesate come piatto; «marmellata di fragole» con 150 g di fragole in più; «panino 150 g»,
+  // «insalata 200 g», «hamburger 200 g con pane e formaggio» prendevano i grammi per il numero dei pezzi (12 kg di pane,
+  // 16 kg di insalata, 6 kg di formaggio); il secondo gusto del gelato era cioccolato vero. Tutte le frasi di questo tipo,
+  // di qualsiasi giorno, si rileggono una volta (le voci che ha corretto lui restano, salvo se cambia l'alimento).
+  correggiUnaVolta('correzioni0812sera', null,
+    new RegExp([
+      '\\b(?:latt[ei]|bevand[ae]|drink)\\b[^,.;]{0,25}(?:nocciol|avena|riso|cocco|mandorl|soia|anacard|farro|canapa|pistacch|castagn|kamut|miglio|quinoa|\\bnoc[ei]\\b|arachid|orzo)',
+      '(?:spaghett|penne|pennett|fusill|rigaton|maccheron|linguin|farfall|mezze ?maniche|paccher|orecchiett|bucatin|tortiglion|sedanin|trofie|ditalin|conchigli|casarecc|strozzapret|\\bziti\\b|calamarat|\\bpici\\b|tonnarell|gnocchett|tagliatell|fettuccin|pappardell|tagliolin|integral)[^,.;]{0,6}\\b(?:al|alla|allo|ai|alle|all|agli|col|coi|con|in)\\b',
+      '\\bpasta (?:con|col|coi|al forno|fredda|pasticciata|estiva)\\b|riso al latte|insalata di pasta',
+      '(?:marmellat|confettur|cracker|gallett|grissin|fette biscottate|\\bpane\\b|piadin|focacc|farin|\\bolio\\b|pancake|biscott|\\btort[ae]\\b|crostat|budin|yogurt|gelat|barrett|wafer|succ[oh]i?\\b|cereal|muesli|granola)[^,.;]{0,12}\\b(?:di|d|del|della|dei|delle)\\b',
+      'seitan|cioccolata|acqua di cocco|olio di cocco',
+      '(?:panin|insalat|hamburger|cotolett|burger|toast)[^,.;]{0,20}\\d+\\s*(?:g|gr|grammi)\\b',
+      '(?:gelat|\\bcon[oi]\\b|coppett|pallin)[^,.;]{0,30}\\be\\b'
+    ].join('|'), 'i'),
+    /^(latte_avena_nocciola|latte_nocciola|latte_riso|latte_cocco|latte_cocco_lattina|latte_vegetale|latte_avena|latte_soia|latte_mandorla|latte_orzo|riso_latte|pasta_forno|insalata_pasta|olio_cocco|acqua_cocco|farina_mandorle|seitan|cioccolata_calda|pasta_[a-z_]+|carbonara|amatriciana|gricia|cacio_pepe|orecchiette_cime|bigoli_salsa|gelato)$/);
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
