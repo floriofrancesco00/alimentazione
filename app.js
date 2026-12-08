@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.08-1235';
-  const NOVITA = 'Würstel al formaggio, gingerino, latte vegetale e panettone con le gocce hanno la loro voce; capisce i nomi con una lettera sbagliata; sistemate le voci dall’1 all’8 dicembre';
+  const VERSIONE = '2026.12.08-1338';
+  const NOVITA = 'La pasta e il riso detti in grammi sono sempre crudi, a qualsiasi peso: 350 g al ragù = circa 1.890 kcal. Sistemate la pasta già salvata, la torta rosegota del 7/12 (300 g) e le Vigorsol';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -799,6 +799,45 @@
   correggiUnaVolta('correzioni0812', new Set(['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']),
     /wuestel|w[uü]e?rstel col|gingerin|vegetlae|latte vegetal|panettone con gocce|gianduiott|vigorsol|air ?action/i,
     /^(wurstel_formaggio|gingerino|latte_vegetale|panettone_cioccolato|gianduiotto|gomme)$/);
+  // 08/12/2026 pomeriggio, sue richieste esplicite (valgono anche sulle voci che ha toccato o corretto):
+  // - la pasta: «350 g di pasta al ragù» era salvata come 350 g di piatto (574 kcal). Ogni voce di pasta o riso salvata coi
+  //   grammi del piatto uguali a quelli detti nella frase si rilegge con la regola di adesso (pasta cruda), qualsiasi giorno;
+  // - la torta rosegota del 07/12: «sì, l'ho mangiata tutta», 300 g e non 180;
+  // - le Vigorsol del 03/12: gomme senza zucchero, non caramelle.
+  (function sistemaUnaVolta0812() {
+    if (stato.sistemate0812) return;
+    try {
+      const riletta = v => { try { return A.analizza(v.testo).voci.filter(x => !x.sconosciuto && x.g > 0); } catch (e) { return []; } };
+      const metti = (v, x) => {
+        const nv = vocePronta(x, 0, v.gid, v.d, v.t || Date.now(), v.pasto, v.testo);
+        Object.assign(v, { cibo: nv.cibo, nome: nv.nome, g: nv.g, k: nv.k, p: nv.p, c: nv.c, gr: nv.gr, fib: nv.fib, stima: nv.stima,
+          come: nv.come, unita: nv.unita, n: nv.n, misura: nv.misura, dentro: nv.dentro, iv: A.VERSIONE });
+      };
+      for (const v of stato.voci) {
+        if (v.fisso || !v.testo) continue;
+        const c = A.cibo(v.cibo);
+        // pasta e riso coi grammi del piatto uguali a quelli detti
+        if (c && c.ric && !v.dentro && /^(pasta|pasta_integrale|riso)$/.test((c.ric[0] || [])[0])) {
+          const detti = [...v.testo.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|grammi)\b/gi)].map(m => parseFloat(m[1].replace(',', '.')));
+          if (!detti.some(n => Math.abs(n - v.g) < 0.6)) continue;
+          const x = riletta(v).find(y => y.cibo === v.cibo && y.dentro && (y.testo === v.pezzo || detti.some(n => (y.nome || '').includes(Math.round(n) + ' g di'))));
+          if (x) metti(v, x);
+          continue;
+        }
+        if (v.d === '2026-12-07' && /rosegot/i.test(v.testo) && /300\s*(?:g|gr|grammi)/i.test(v.testo) && v.g > 0 && Math.abs(v.g - 300) > 1) {
+          const f = 300 / v.g, r1 = x => Math.round((x || 0) * f * 10) / 10;
+          Object.assign(v, { g: 300, k: Math.round((v.k || 0) * f), p: r1(v.p), c: r1(v.c), gr: r1(v.gr), fib: r1(v.fib), come: 'peso', mano: true });
+          continue;
+        }
+        if (/vigorsol|air ?action/i.test(v.testo) && v.cibo !== 'gomme') {
+          const x = riletta(v).find(y => y.cibo === 'gomme');
+          if (x) { metti(v, x); delete v.mano; delete v.scelto; delete v.toccata; delete v.confermato; }
+        }
+      }
+    } catch (e) { /* se qualcosa non va, resta la carta «Aggiorna le voci vecchie» */ }
+    stato.sistemate0812 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
