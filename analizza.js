@@ -919,6 +919,38 @@
         condisci(v, c.ric ? v.g / c.d : (v.n && v.n > 1 && v.come === 'pezzi' ? v.n : 1));
       }
     }
+    // 09/12/2026, sua regola: «intendo sempre crudo». I grammi detti della carne sono la carne cruda anche se dice come
+    // l'ha cotta («200 grammi di pollo alla griglia» = 200 g di pollo crudo, non 200 g di pollo già cotto, che ha un terzo
+    // di calorie e proteine in più). Il peso da cotto solo se lo dice lui, come per la pasta: «cotto», «pronto», «avanzi».
+    // Il roast beef si compra già cotto: resta com'è.
+    for (const v of voci) {
+      const c = PER_ID[v.cibo];
+      if (!c || c.cat !== 'carne' || !c.crudo || !PER_ID[c.crudo] || !(v.come === 'peso' || v.come === 'grammi')) continue;
+      const t = (v.testo || '').toLowerCase();
+      if (/\bcott[aoie]\b|\bpront[aoie]\b|avanz|roast|rosbif/.test(t)) continue;
+      const pasto = v.pasto;
+      Object.assign(v, misura(PER_ID[c.crudo], v.g, 'g', 1, v.testo), { pasto });
+    }
+    // 09/12/2026, sua regola: sulla carne «un filino d'olio e un poco poco di sale», a volte pepe, peperoncino, paprika o
+    // noce moscata. Ogni pezzo di carne fresca porta il suo condimento (5 g d'olio; sale e spezie non contano), come
+    // l'insalata: non se l'ha già detto (olio nello stesso pasto), se è «scondita/senza olio», dentro un panino o una
+    // ricetta. Le carni grasse o cotte nel loro grasso (hamburger, salsiccia, macinato, costine…) no.
+    if (!opz.dentroRicetta && !scondita && PER_ID.condimento_carne) {
+      const CONDITE = /^(pollo|pollo_cotto|pollo_coscia|pollo_coscia_cotta|tacchino|tacchino_cotto|manzo|manzo_cotto|vitello|vitello_cotto|maiale|maiale_cotto|filetto_maiale|filetto_maiale_cotto|braciola_maiale|filetto_manzo|filetto_manzo_cotto|tagliata|tagliata_cotta|costata|agnello|agnello_cotto|costolette_agnello|capretto|coniglio|coniglio_cotto|cavallo|cinghiale|cervo|capriolo|faraona|anatra|quaglia|arista|arista_cotta|arrosto)$/;
+      for (const v of voci.slice()) {
+        const c = PER_ID[v.cibo];
+        if (!c || v.sconosciuto || v.dentro || farciti.has(v) || !CONDITE.test(v.cibo) || /roast|rosbif/.test((v.testo || '').toLowerCase())) continue;
+        const stesso = voci.filter(w => w.pasto === v.pasto && w !== v);
+        if (stesso.some(w => w.cibo === 'olio' || w.cibo === 'condimento_carne' && w.per === v)) continue;
+        if (stesso.some(w => /^(pane|panino|piadina|tramezzino|toast)/.test(w.cibo) || (PER_ID[w.cibo] || {}).panino)) continue;
+        // un filo ogni pezzo: uno fino a circa 300 g di carne cruda, poi mezzo in più ogni 125 g
+        const crudo = c.crudo && PER_ID[c.crudo] ? v.k / Math.max(1, PER_ID[c.crudo].k) * 100 : v.g;
+        const q = Math.max(1, Math.round(crudo / 250 * 2) / 2);
+        const cond = Object.assign(misura(PER_ID.condimento_carne, null, null, q, v.testo), { pasto: v.pasto, condimento: true, per: v });
+        voci.splice(voci.indexOf(v) + 1, 0, cond);
+      }
+      for (const v of voci) delete v.per;
+    }
     // «hamburger con patatine», «kebab e patatine»: lì le patatine sono quelle fritte, non quelle del sacchetto
     if (voci.some(v => /^(hamburger|kebab|cotoletta|bastoncini|pizza)/.test(v.cibo) || (PER_ID[v.cibo] || {}).panino || (PER_ID[v.cibo] || {}).pizza || /^(big_mac|mc_|mcchicken|filet_o_fish|whopper|double_whopper)/.test(v.cibo))) {
       for (const v of voci) {
@@ -1690,7 +1722,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 13, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 14, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

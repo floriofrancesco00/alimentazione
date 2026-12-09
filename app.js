@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.09-1526';
-  const NOVITA = 'Pasta e riso in bianco (olio e grana, olio e parmigiano, all’olio, burro e grana) sono un piatto solo coi grammi crudi; i grammi detti dopo il formaggio vanno alla pasta; carni cotte per tacchino, maiale, vitello, macinato, hamburger, cosce, salsiccia; arista; le fettine. Le voci già salvate si sistemano da sole.';
+  const VERSIONE = '2026.12.09-1604';
+  const NOVITA = 'La carne si conta sempre cruda, anche se dici alla griglia o al forno (cotta solo se dici cotta), e ogni pezzo di carne ha il suo filo d’olio con sale e spezie. Le voci già salvate si sistemano da sole.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -864,6 +864,12 @@
   correggiUnaVolta('correzioni0912', null,
     /(?:pasta|spaghett|penne|pennett|fusill|rigaton|maccheron|linguin|farfall|mezze ?maniche|paccher|orecchiett|bucatin|tortiglion|sedanin|trofie|ditalin|tagliatell|\briso\b|tortellin)[^.;]{0,40}(?:\bgran[ae]\b|parmigian|pecorin|formaggi|\bolio\b|\bburro\b|in bianco)|olio (?:di|d) oliva/i,
     /^(pasta_[a-z_]+|riso_[a-z_]+|ravioli_burro_salvia|cacio_pepe|aglio_olio|pasta_bianco|olio)$/);
+  // 09/12/2026 sera, sua regola: i grammi della carne sono sempre crudi («200 g di pollo alla griglia» era pollo già
+  // cotto, un terzo di calorie in più) e sopra c'è un filo d'olio con sale e spezie. Le frasi con la carne si rileggono
+  // una volta, di qualsiasi giorno (le voci che ha corretto lui restano).
+  correggiUnaVolta('carne0912', null,
+    /pollo|tacchino|manzo|bistecc|fettin|vitello|maiale|lonza|arista|arrosto|filetto|tagliata|costata|agnello|abbacchio|coniglio|cavallo|cinghiale|faraona|anatra|braciol|scaloppin|girello|\bcarne\b/i,
+    /^(pollo|pollo_coscia|tacchino|manzo|vitello|maiale|filetto_maiale|filetto_manzo|tagliata|agnello|coniglio|macinato|macinato_magro|hamburger|hamburger_pollo|tacchino_macinato|salsiccia|arista|condimento_carne)$/);
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
@@ -2755,7 +2761,7 @@
         esito.textContent = '';
         const parole = piatta(campo.value).split(/\s+/).filter(w => w.length >= 2);
         if (!parole.length) { esito.appendChild(el('p', 'nota', 'Scrivi un alimento o una parola della frase.')); return; }
-        const trovate = stato.voci.filter(v => { const s = piatta(v.nome + ' ' + v.cibo + ' ' + (v.pezzo || '')); return parole.every(w => s.includes(w)); })
+        const trovate = stato.voci.filter(v => { const s = piatta(v.nome + ' ' + v.cibo + ' ' + (/^condimento_/.test(v.cibo) ? '' : v.pezzo || '')); return parole.every(w => s.includes(w)); })
           .sort((a, b) => (b.d < a.d ? -1 : b.d > a.d ? 1 : (b.t || 0) - (a.t || 0)));
         if (!trovate.length) { esito.appendChild(el('p', 'nota', 'Mai segnato.')); return; }
         const giorni = new Set(trovate.map(v => v.d));
