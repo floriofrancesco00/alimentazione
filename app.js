@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.08-1724';
-  const NOVITA = 'Bevande vegetali (avena e nocciola, riso, cocco), ogni formato di pasta col suo sugo e grammi sempre crudi, errori dei grammi su panini e insalate';
+  const VERSIONE = '2026.12.09-1526';
+  const NOVITA = 'Pasta e riso in bianco (olio e grana, olio e parmigiano, all’olio, burro e grana) sono un piatto solo coi grammi crudi; i grammi detti dopo il formaggio vanno alla pasta; carni cotte per tacchino, maiale, vitello, macinato, hamburger, cosce, salsiccia; arista; le fettine. Le voci già salvate si sistemano da sole.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -856,6 +856,14 @@
       '(?:gelat|\\bcon[oi]\\b|coppett|pallin)[^,.;]{0,30}\\be\\b'
     ].join('|'), 'i'),
     /^(latte_avena_nocciola|latte_nocciola|latte_riso|latte_cocco|latte_cocco_lattina|latte_vegetale|latte_avena|latte_soia|latte_mandorla|latte_orzo|riso_latte|pasta_forno|insalata_pasta|olio_cocco|acqua_cocco|farina_mandorle|seitan|cioccolata_calda|pasta_[a-z_]+|carbonara|amatriciana|gricia|cacio_pepe|orecchiette_cime|bigoli_salsa|gelato)$/);
+  // 09/12/2026, sua segnalazione: «pasta al grana e olio» non era un piatto (pasta + grana + olio a porzione fissa, che
+  // non seguivano i grammi della pasta), «pasta olio e parmigiano» era col burro, «pasta all'olio» aglio olio e
+  // peperoncino; «riso con olio e grana 80 grammi» contava 80 g di grana, «… con il grana 120 grammi» perdeva i grammi
+  // della pasta, «olio di oliva» contava 30 g di olive. Tutte le frasi di pasta o riso conditi in bianco, o coi grammi
+  // detti in fondo dopo un formaggio, si rileggono una volta (le voci che ha corretto lui restano).
+  correggiUnaVolta('correzioni0912', null,
+    /(?:pasta|spaghett|penne|pennett|fusill|rigaton|maccheron|linguin|farfall|mezze ?maniche|paccher|orecchiett|bucatin|tortiglion|sedanin|trofie|ditalin|tagliatell|\briso\b|tortellin)[^.;]{0,40}(?:\bgran[ae]\b|parmigian|pecorin|formaggi|\bolio\b|\bburro\b|in bianco)|olio (?:di|d) oliva/i,
+    /^(pasta_[a-z_]+|riso_[a-z_]+|ravioli_burro_salvia|cacio_pepe|aglio_olio|pasta_bianco|olio)$/);
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;

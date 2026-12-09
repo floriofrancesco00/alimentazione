@@ -190,6 +190,20 @@
   // quanti pezzi sono (08/12/2026 sera): coi grammi detti («panino 150 g», «insalata 200 g», «hamburger 200 g») il numero
   // sono i grammi, non i pezzi. Erano 150 panini (12 kg di pane), 16 kg di insalata, 6 kg di formaggio su un hamburger.
   const pezziDi = v => v.come === 'peso' || v.come === 'grammi' || /^(g|gr|grammi|kg|etti?|chil[oi]|ml|cl|l|litr[oi]|millilitri)$/.test(v.unita || '') ? 1 : Math.max(1, v.n || 1);
+  // 09/12/2026: «pasta al ragù con il grana 120 grammi», «riso con olio e grana 80 grammi», «pasta con un cucchiaio d'olio
+  // e due cucchiai di grana 120 grammi»: i grammi detti IN FONDO, dopo un formaggio o un condimento, sono della pasta o del
+  // riso. Erano 120 g di grana (o sparivano col formaggio dentro il piatto). Solo coi grammi in fondo («grana 120 grammi»):
+  // «120 grammi di grana» detto così resta grana.
+  const condimentoFuoriScala = v => {
+    const c = PER_ID[v.cibo];
+    if (!c || v.sconosciuto || !(v.come === 'peso' || v.come === 'grammi') || !(v.g >= 40)) return false;
+    if (!(['condimenti', 'latticini'].includes(c.cat) || /^(olio|burro|olio_semi)$/.test(c.id))) return false;
+    if (/^(latte|latte_|yogurt|ricotta|mozzarella|burrata|stracchino|fiocchi|skyr|kefir|panna)/.test(c.id)) return false;
+    const t = (v.testo || '').trim();
+    return !/^(?:(?:e|ed|con|col|poi|circa|tipo|sono|erano) )*\d/.test(t) && /\d+(?:\.\d+)? ?(?:g|gr|grammi|etti?)$/.test(t);
+  };
+  const baseCereale = c => !!c && (/^(pasta|pasta_integrale|riso)$/.test(c.id) ||
+    (!!c.ric && !c.zuppa && /^(pasta|pasta_integrale|riso)$/.test((c.ric[0] || [])[0]) && (c.ric[0] || [])[1] >= 70));
   // i formati di pasta (08/12/2026 sera): davanti a un condimento conosciuto sono «pasta»
   const FORMATI = 'pasta|spaghetti|spaghettini|spaghettoni|penne|pennette|fusilli|rigatoni|maccheroni|linguine|farfalle|' +
     'mezze maniche|mezzemaniche|paccheri|orecchiette|bucatini|tortiglioni|sedanini|trofie|ditalini|conchiglie|casarecce|' +
@@ -261,6 +275,8 @@
       for (const s of c.s || []) {
         const m = /^pasta (al|alla|allo|ai|agli|alle|all|in) (.+)$/.exec(norm(s));
         if (m) metti('pasta integrale ' + m[1] + ' ' + m[2], c, false);
+        // 09/12/2026: anche senza «al» e con «con» («pasta olio e grana», «pasta con olio e grana» → «pasta integrale…»)
+        else if (/^pasta (?!integral)[a-z]/.test(norm(s))) metti('pasta integrale ' + norm(s).slice(6), c, false);
       }
     }
     for (const im of extra.imparati || []) {
@@ -338,14 +354,20 @@
         return ' ' + ((numero(n) || 1) + 0.5) + ' ' + (u || '');
       });
 
+    // «olio extravergine di oliva», «olio evo», «olio d'oliva» (09/12/2026): è l'olio, una parola sola («pasta con olio di
+    // oliva e grana» contava 30 g di olive e perdeva il piatto)
+    t = t.replace(/ olio (?:(?:extra ?vergine|evo|e v o|extra vergine)(?: (?:di|d) oliva)?|(?:di|d) oliva)(?= )/g, ' olio');
     // formati di pasta (08/12/2026 sera). Sua critica: la pasta va contata bene sempre. «120 g di fusilli al pomodoro»,
     // «rigatoni al ragù», «pasta con le zucchine», «spaghetti integrali al sugo» erano 120 g di pasta + una porzione
     // fissa di sugo (senza olio né formaggio, e uguale per 80 o per 350 g di pasta): i piatti di pasta conosciuti li
     // conoscevano solo con «pasta» o con il formato scritto nella ricetta. Qualsiasi formato, integrale o no, davanti al
     // condimento di un piatto di pasta che l'app conosce diventa quel piatto, e i grammi restano la pasta cruda.
-    t = t.replace(new RegExp(' (' + FORMATI + ')(?: (integral[ei]))? (al|alla|allo|ai|agli|alle|all|in|col|coi|con(?: il| la| lo| i| gli| le| l)?) ((?:[a-z]+ ){1,4})', 'g'),
+    // 09/12/2026: anche senza «al/con» («spaghetti olio e grana», «penne burro e parmigiano»), ma solo per un formato
+    // che non sia «pasta» e se la parola dopo non è un separatore («spaghetti e polpette» resta com'è)
+    t = t.replace(new RegExp(' (' + FORMATI + ')(?: (integral[ei]))? (?:(al|alla|allo|ai|agli|alle|all|in|col|coi|con(?: il| la| lo| i| gli| le| l)?) )?((?:[a-z]+ ){1,4})', 'g'),
       (m, f, integ, conn, resto) => {
         const parole = resto.trim().split(' ');
+        if (!conn && (f === 'pasta' || SEPARATORI.has(parole[0]) || vuota(parole[0]))) return m;
         // un nome che l'app conosce già così com'è detto vince («bigoli in salsa» è il piatto veneto, non pasta al sugo)
         let conosciuto = null;
         for (let k = parole.length; k >= 1 && !conosciuto; k--)
@@ -356,8 +378,13 @@
           const hit = INDICE.get(['past'].concat(integ ? ['integral'] : [], chiaveResto).join(' '));
           if (!hit || hit.debole || !hit.c.ric || !/^(pasta|pasta_integrale)$/.test((hit.c.ric[0] || [])[0])) continue;
           if (conosciuto && conosciuto.c !== hit.c) return m;
-          const lega = /^(col|coi|con)/.test(conn) ? 'al' : conn;
-          return ' pasta' + (integ ? ' integrale' : '') + ' ' + lega + ' ' + parole.slice(0, k).join(' ') + ' ' + parole.slice(k).join(' ') + (k < parole.length ? ' ' : '');
+          // detto già così com'è un nome conosciuto («pasta con olio e grana»): non si riscrive («al olio» non lo è)
+          if (conosciuto && f === 'pasta') {
+            const detto = m.trim().split(' ').filter(p => p !== ',' && p !== ';').map(rad).join(' ');
+            if (FRASI_SEP.some(x => x.c === hit.c && detto.startsWith(x.parole.join(' ')))) return m;
+          }
+          const lega = !conn ? '' : /^(col|coi|con)/.test(conn) ? 'al' : conn;
+          return ' pasta' + (integ ? ' integrale' : '') + ' ' + (lega ? lega + ' ' : '') + parole.slice(0, k).join(' ') + ' ' + parole.slice(k).join(' ') + (k < parole.length ? ' ' : '');
         }
         return m;
       });
@@ -626,6 +653,11 @@
           if (!staccato && trovate.every(dentro)) {
             piattoAperto = prima;
             scalaPiatti([prima].concat(trovate));   // «… con 120 g di pasta» misura il piatto
+            const gr = trovate.find(condimentoFuoriScala);
+            if (gr && baseCereale(cp) && !['peso', 'grammi', 'ricetta'].includes(prima.come)) {
+              const pasto = prima.pasto;
+              Object.assign(prima, misura(cp, gr.g, 'g', 1, prima.testo), { pasto });
+            }
             continue;   // condimenti della pizza o del piatto: già dentro
           }
         }
@@ -975,6 +1007,19 @@
     // che siano; i grammi del piatto solo se lo dice lui: «cotta», «pronta», «avanzi», «il piatto pesava».
     // «pasta al pomodoro, circa 100 grammi di pasta» (08/12/2026 sera): i grammi detti dopo sono la pasta di quel piatto,
     // non altri 100 g di pasta in bianco (contava il piatto intero più la pasta)
+    for (let i = 1; i < voci.length; i++) {
+      const w = voci[i];
+      if (!condimentoFuoriScala(w)) continue;
+      for (let j = i - 1; j >= Math.max(0, i - 3); j--) {
+        const v = voci[j], c = PER_ID[v.cibo];
+        if (v.pasto !== w.pasto || v.sconosciuto) break;
+        if (!baseCereale(c) || ['peso', 'grammi', 'ricetta'].includes(v.come)) continue;
+        const pv = v.pasto, pw = w.pasto, cw = PER_ID[w.cibo];
+        Object.assign(v, misura(c, w.g, 'g', 1, v.testo + ', ' + (w.testo || '').match(/\d+(?:\.\d+)? ?(?:g|gr|grammi|etti?)$/)[0]), { pasto: pv });
+        Object.assign(w, misura(cw, null, null, 1, w.testo), { pasto: pw });
+        break;
+      }
+    }
     for (let i = 1; i < voci.length; i++) {
       const w = voci[i], v = voci[i - 1], c = PER_ID[v.cibo];
       if (!/^(pasta|pasta_integrale|riso)$/.test(w.cibo) || w.come !== 'peso' || !c || !c.ric || v.come === 'peso' || v.dentro || v.pasto !== w.pasto) continue;
@@ -1645,7 +1690,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 12, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 13, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
