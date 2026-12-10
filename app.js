@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.10-1309';
-  const NOVITA = 'Riso e pasta col pesto (anche Despar) in una voce sola; «pesto di basilico Despar» ora si capisce';
+  const VERSIONE = '2026.12.10-2313';
+  const NOVITA = 'Il tè verde Matcha San Benedetto fra i tuoi alimenti, e i due bicchieri di oggi nel pranzo';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -176,6 +176,28 @@
     if (gia) { gia.s = [...new Set((gia.s || []).concat(mio.s))]; gia.u = Object.assign({}, mio.u, gia.u); }
     else if (!stato.pestoDespar1012) stato.cibiMiei = (stato.cibiMiei || []).concat(mio);   // tolto da lui: non ritorna
     stato.pestoDespar1012 = stato.pestoDespar1012b = true;
+    scrivi(); ricaricaInterprete();
+  })();
+  // 10/12/2026, sua richiesta con la foto della bottiglia (la foto della confezione non aveva letto la tabella): il Thè
+  // verde Matcha San Benedetto, bottiglia da 1,5 l. Valori dell'etichetta per 100 ml: 13 kcal, 3 g di carboidrati (tutti
+  // zuccheri), grassi, proteine e sale a zero; la fibra non è scritta e resta a zero. 100 ml contati come 100 g, come le
+  // altre bevande. Il bicchiere è da 200 ml come in tutta l'app (l'etichetta chiama «porzione» 250 ml). Come il pesto:
+  // «tè verde» o «tè matcha» senza la marca restano il tè generico; «tè freddo matcha» è questo.
+  (function teMatchaSanBenedetto() {
+    if (stato.teMatchaProdotto1012) return;   // se lo toglie con ✕ non ritorna
+    const id = 'mio_te_matcha_san_benedetto';
+    const modi = new Set();
+    const nomi = ['te verde matcha', 'te verde al matcha', 'te matcha', 'te al matcha', 'matcha', 'te verde', 'te freddo matcha',
+      'te freddo al matcha', 'te freddo verde matcha', 'te verde matcha freddo', 'te matcha freddo'];
+    for (const n0 of nomi) for (const n of [n0, n0.replace(/\bte\b/, 'the')]) {
+      for (const m of ['san benedetto', 'sanbenedetto', 'della san benedetto', 'di san benedetto']) modi.add(n + ' ' + m);
+      if (!/ della | di /.test(n)) modi.add('san benedetto ' + n);
+      if (/freddo/.test(n)) modi.add(n);
+    }
+    const mio = { id, n: 'Thè verde Matcha San Benedetto', cat: 'miei', k: 13, p: 0, c: 3, g: 0, fib: 0, d: 200, s: [...modi],
+      f: 'etichetta della bottiglia (per 100 ml)', mio: true, u: { bicchiere: 200, bottiglia: 1500, porzione: 250 } };
+    if (!(stato.cibiMiei || []).some(c => c.id === id)) stato.cibiMiei = (stato.cibiMiei || []).concat(mio);
+    stato.teMatchaProdotto1012 = true;
     scrivi(); ricaricaInterprete();
   })();
 
@@ -895,6 +917,21 @@
   correggiUnaVolta('carne0912', null,
     /pollo|tacchino|manzo|bistecc|fettin|vitello|maiale|lonza|arista|arrosto|filetto|tagliata|costata|agnello|abbacchio|coniglio|cavallo|cinghiale|faraona|anatra|braciol|scaloppin|girello|\bcarne\b/i,
     /^(pollo|pollo_coscia|tacchino|manzo|vitello|maiale|filetto_maiale|filetto_manzo|tagliata|agnello|coniglio|macinato|macinato_magro|hamburger|hamburger_pollo|tacchino_macinato|salsiccia|arista|condimento_carne)$/);
+  // 10/12/2026, sua richiesta: «ho bevuto due bicchieri oggi» del Thè verde Matcha San Benedetto (prodotto qui sopra, in
+  // teMatchaSanBenedetto). Una volta sola, nel pranzo del 10/12 (la foto è delle 13:43, a tavola), come se l'avesse detto
+  // lui; se nel 10/12 c'è già una voce col matcha o San Benedetto non si aggiunge niente. Se la toglie, non torna. Su
+  // un'app appena installata (nessuna voce) non entra niente.
+  (function dueBicchieriMatcha1012() {
+    if (stato.teMatcha1012) return;
+    try {
+      const giorno = '2026-12-10', testo = 'due bicchieri di tè verde Matcha San Benedetto';
+      const gia = !stato.voci.length || stato.voci.some(v => v.d === giorno && (v.cibo === 'mio_te_matcha_san_benedetto' || /matcha|benedett/i.test((v.testo || '') + ' ' + (v.pezzo || ''))));
+      const x = A.analizza(testo).voci.find(v => v.cibo === 'mio_te_matcha_san_benedetto' && v.g > 0);
+      if (!gia && x) stato.voci.push(vocePronta(x, 0, nuovoId(), giorno, new Date(2026, 11, 10, 13, 43).getTime(), 'pranzo', testo));
+    } catch (e) { /* se qualcosa non va, la frase la può dire lui */ }
+    stato.teMatcha1012 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
