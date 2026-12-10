@@ -1080,6 +1080,30 @@
         g: r1(c.d * f), n: r1(c.d * f), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')),
         fib: r1(somma('fib')), stima: true, dentro });
     }
+    // ---------------------------------------------------------------- il riso o la pasta col suo pesto è un piatto solo (10/12/2026)
+    // Sua segnalazione: «150 grammi di riso con pesto di basilico Despar» erano due voci, riso e pesto, «non mette insieme il
+    // riso con il pesto». Come la pizza e l'insalata, un riso o una pasta a grammi (crudi) con il suo pesto, o con un prodotto
+    // suo come il pesto Despar, è una voce sola: il nome dice tutto, le parti stanno in `dentro`. I grammi del pesto sono
+    // quelli che dice; se non li dice, 30 g ogni 100 g di riso o pasta, come «pasta al pesto». Solo dopo «con/col/coi» o nello
+    // stesso pezzo («riso al pesto»): «riso, pesto» e «riso e pesto» restano due voci.
+    for (let i = 0; i + 1 < voci.length; i++) {
+      const b = voci[i], s = voci[i + 1], cs = PER_ID[s.cibo];
+      if (!cs || !PER_ID[b.cibo] || b.sconosciuto || s.sconosciuto || b.dentro || s.dentro || b.pasto !== s.pasto) continue;
+      if (!/^(pasta|pasta_integrale|riso)$/.test(b.cibo) || !['peso', 'porzione'].includes(b.come) || !(s.cibo === 'pesto' || cs.mio)) continue;
+      const kb = daPezzo.get(b), ks = daPezzo.get(s);
+      if (kb === undefined || ks === undefined || !(ks === kb || (ks === kb + 1 && pezzi[ks].dopoCon))) continue;
+      const r1 = x => Math.round(x * 10) / 10;
+      const parte = v => ({ cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c, gr: v.gr, fib: v.fib });
+      const condimento = s.come === 'porzione' ? Object.assign({}, s, misura(cs, r1(s.g * b.g / 100), 'g', 1, s.testo)) : s;
+      const parti = [parte(b), parte(condimento)];
+      const somma = k => parti.reduce((t, x) => t + (x[k] || 0), 0);
+      const nomeS = condimento.nome.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+      const base = b.cibo === 'riso' ? 'Riso' : b.cibo === 'pasta_integrale' ? 'Pasta integrale' : 'Pasta';
+      Object.assign(b, { nome: base + ' con ' + nomeS.charAt(0).toLowerCase() + nomeS.slice(1) + ' (' + Math.round(b.g) + ' g di ' + (b.cibo === 'riso' ? 'riso crudo' : b.cibo === 'pasta_integrale' ? 'pasta integrale cruda' : 'pasta cruda') + ')',
+        g: r1(somma('g')), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')),
+        stima: true, dentro: parti, testo: [b.testo, s.testo].filter(Boolean).join(' con ') });
+      voci.splice(i + 1, 1);
+    }
     // «cena al McDonald: big mac e crispy»: il McDonald's è il posto, non un panino in più (resta solo se non dice altro)
     for (const v of voci.slice()) {
       const t = (v.testo || '').trim();
@@ -1408,16 +1432,21 @@
     const utili = [];   // indici delle parole che contano
     parole.forEach((w, i) => { if (!w.incollata && !vuota(w.p) && !(w.p in MISURE && !SINGOLE.has(w.r))) utili.push(i); });
     for (let lung = Math.min(MAX_LUNG, utili.length); lung >= 1; lung--) {
-      for (let s = 0; s + lung <= utili.length; s++) {
-        const idx = utili.slice(s, s + lung);
-        if (idx.some(i => usate[i])) continue;
-        // le parole di un nome devono stare vicine (al massimo due parole vuote in mezzo: «petto di pollo»)
-        if (idx[idx.length - 1] - idx[0] > lung - 1 + 2 * (lung - 1)) continue;
-        const k = idx.map(i => parole[i].r).join(' ');
-        const hit = INDICE.get(k);
-        if (!hit) continue;
-        cibiTrovati.push({ c: hit.c, da: idx[0], a: idx[idx.length - 1] + 1, debole: hit.debole, lung, chiave: k, nomeParole: idx.map(i => parole[i].p).join(' ') });
-        idx.forEach(i => { usate[i] = true; });
+      // a parità di lunghezza prima i prodotti suoi (stato.cibiMiei) poi gli altri (10/12/2026): in «pasta con pesto despar»
+      // «pasta pesto» (il piatto) e «pesto despar» (il suo prodotto) sono lunghi uguali e il piatto, essendo prima, si
+      // prendeva il pesto e lasciava «despar» non capita
+      for (const suoi of [true, false]) {
+        for (let s = 0; s + lung <= utili.length; s++) {
+          const idx = utili.slice(s, s + lung);
+          if (idx.some(i => usate[i])) continue;
+          // le parole di un nome devono stare vicine (al massimo due parole vuote in mezzo: «petto di pollo»)
+          if (idx[idx.length - 1] - idx[0] > lung - 1 + 2 * (lung - 1)) continue;
+          const k = idx.map(i => parole[i].r).join(' ');
+          const hit = INDICE.get(k);
+          if (!hit || !!hit.c.mio !== suoi) continue;
+          cibiTrovati.push({ c: hit.c, da: idx[0], a: idx[idx.length - 1] + 1, debole: hit.debole, lung, chiave: k, nomeParole: idx.map(i => parole[i].p).join(' ') });
+          idx.forEach(i => { usate[i] = true; });
+        }
       }
     }
     // 2b. un nome di più parole con una parola scritta male accanto (08/12/2026: «latte vegetlae» era latte vaccino):
@@ -1722,7 +1751,7 @@
     return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 14, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 15, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

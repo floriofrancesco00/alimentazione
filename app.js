@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.10-1256';
-  const NOVITA = 'Pesto Despar già fra i tuoi alimenti e nuovo tasto «Lo mangio dopo» nella foto della confezione';
+  const VERSIONE = '2026.12.10-1309';
+  const NOVITA = 'Riso e pasta col pesto (anche Despar) in una voce sola; «pesto di basilico Despar» ora si capisce';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -156,19 +156,26 @@
 
   // 10/12/2026, sua richiesta: il pesto alla genovese Despar (codice 8001300223283) deve esserci già, senza rifare la
   // foto. Valori per 100 g di Open Food Facts, gli stessi del suo foglio: 576 kcal, 7 proteine, 7,7 carboidrati, 57 grassi
-  // (le calorie tornano: 572); la fibra non è scritta e resta a zero. Una volta sola entra fra «I tuoi alimenti» come se
-  // l'avesse salvato lui: se poi lo toglie con ✕ non ritorna. `d` = 30 g è quanto ne conta quando nella frase non dice i
-  // grammi (il vasetto è da 190 g e non è mai un solo piatto); se li dice, vincono i suoi.
-  (function pestoDespar1012() {
-    if (stato.pestoDespar1012) return;
+  // (le calorie tornano: 572); la fibra non è scritta e resta a zero. Entra fra «I tuoi alimenti» come se l'avesse salvato
+  // lui; se poi lo toglie con ✕ non ritorna. `d` = 30 g è quanto ne conta quando nella frase non dice i grammi (il vasetto
+  // è da 190 g e non è mai un solo piatto); se li dice, vincono i suoi.
+  // Lo stesso giorno, sua segnalazione: «pesto di basilico despar» non lo riconosceva (aveva solo «pesto alla genovese
+  // despar») e il generico faceva 125 kcal invece di 173. Ora tutti i modi di dirlo che si dettano («pesto di basilico»,
+  // «al basilico», «genovese», con «Despar», «De Spar», «Di Spar», «della Despar»); vale anche per chi l'ha già.
+  (function pestoDespar() {
+    if (stato.pestoDespar1012b) return;
     const id = 'off_8001300223283';
-    stato.cibiMiei = (stato.cibiMiei || []).filter(c => c.id !== id).concat({
-      id, n: 'Pesto alla genovese Despar', cat: 'miei', k: 576, p: 7, c: 7.7, g: 57, fib: 0, d: 30,
-      s: ['pesto alla genovese despar', 'pesto al basilico genovese despar', 'pesto genovese despar', 'pesto despar', 'pesto della despar',
-        'despar pesto', 'pesto al basilico genovese'],
+    const modi = new Set(['despar pesto', 'pesto al basilico genovese']);
+    for (const m of ['despar', 'de spar', 'di spar', 'd espar', 'desparra', 'spar'])
+      for (const n of ['pesto', 'pesto genovese', 'pesto alla genovese', 'pesto al basilico genovese', 'pesto di basilico genovese', 'pesto al basilico', 'pesto di basilico', 'pesto basilico'])
+        { modi.add(n + ' ' + m); modi.add(n + ' della ' + m); }
+    const mio = { id, n: 'Pesto alla genovese Despar', cat: 'miei', k: 576, p: 7, c: 7.7, g: 57, fib: 0, d: 30, s: [...modi],
       f: 'Open Food Facts 8001300223283', mio: true, codice: '8001300223283',
-      u: { vasetto: 190, barattolo: 190, confezione: 190, cucchiaio: 15, cucchiaino: 5 } });
-    stato.pestoDespar1012 = true;
+      u: { vasetto: 190, barattolo: 190, confezione: 190, cucchiaio: 15, cucchiaino: 5 } };
+    const gia = (stato.cibiMiei || []).find(c => c.id === id);
+    if (gia) { gia.s = [...new Set((gia.s || []).concat(mio.s))]; gia.u = Object.assign({}, mio.u, gia.u); }
+    else if (!stato.pestoDespar1012) stato.cibiMiei = (stato.cibiMiei || []).concat(mio);   // tolto da lui: non ritorna
+    stato.pestoDespar1012 = stato.pestoDespar1012b = true;
     scrivi(); ricaricaInterprete();
   })();
 
