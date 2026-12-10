@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.09-1604';
-  const NOVITA = 'La carne si conta sempre cruda, anche se dici alla griglia o al forno (cotta solo se dici cotta), e ogni pezzo di carne ha il suo filo d’olio con sale e spezie. Le voci già salvate si sistemano da sole.';
+  const VERSIONE = '2026.12.10-1256';
+  const NOVITA = 'Pesto Despar già fra i tuoi alimenti e nuovo tasto «Lo mangio dopo» nella foto della confezione';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -153,6 +153,24 @@
   const riletture = new Map();   // gid → la frase riletta con l'interprete di adesso (per «Da sistemare»)
   function ricaricaInterprete() { riletture.clear(); A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni, ignora: stato.ignora || [] }); }
   ricaricaInterprete();
+
+  // 10/12/2026, sua richiesta: il pesto alla genovese Despar (codice 8001300223283) deve esserci già, senza rifare la
+  // foto. Valori per 100 g di Open Food Facts, gli stessi del suo foglio: 576 kcal, 7 proteine, 7,7 carboidrati, 57 grassi
+  // (le calorie tornano: 572); la fibra non è scritta e resta a zero. Una volta sola entra fra «I tuoi alimenti» come se
+  // l'avesse salvato lui: se poi lo toglie con ✕ non ritorna. `d` = 30 g è quanto ne conta quando nella frase non dice i
+  // grammi (il vasetto è da 190 g e non è mai un solo piatto); se li dice, vincono i suoi.
+  (function pestoDespar1012() {
+    if (stato.pestoDespar1012) return;
+    const id = 'off_8001300223283';
+    stato.cibiMiei = (stato.cibiMiei || []).filter(c => c.id !== id).concat({
+      id, n: 'Pesto alla genovese Despar', cat: 'miei', k: 576, p: 7, c: 7.7, g: 57, fib: 0, d: 30,
+      s: ['pesto alla genovese despar', 'pesto al basilico genovese despar', 'pesto genovese despar', 'pesto despar', 'pesto della despar',
+        'despar pesto', 'pesto al basilico genovese'],
+      f: 'Open Food Facts 8001300223283', mio: true, codice: '8001300223283',
+      u: { vasetto: 190, barattolo: 190, confezione: 190, cucchiaio: 15, cucchiaino: 5 } });
+    stato.pestoDespar1012 = true;
+    scrivi(); ricaricaInterprete();
+  })();
 
   // I fissi e lo scoop (03/12/2026). I fissi salvano i grammi letti il giorno in cui si scrivono: con lo scoop generico
   // da 25 g, «2 scoop di creatina» erano 50 g e la whey 25 g a scoop invece dei suoi 30 (sua regola: whey 30 g, creatina
@@ -1905,8 +1923,10 @@
           const marca = pulisciMarca(p.brands);
           const nome = (p.product_name_it || p.product_name || '').trim();
           chiudiToast();
+          // se l'ha già salvato (il pesto Despar c'è dal 10/12), il foglio parte dal suo nome e dalla sua porzione
+          const gia = (stato.cibiMiei || []).find(x => x.id === 'off_' + codice);
           foglioConfezione({ k: Math.round(k), p: num('proteins_100g'), c: num('carbohydrates_100g'), g: num('fat_100g'), fib: num('fiber_100g'),
-            netto, porzione: porz > 0 && porz < 2000 ? porz : null, nome: nome + (marca && nome && !nome.toLowerCase().includes(marca.toLowerCase()) ? ' ' + marca : ''),
+            netto, porzione: porz > 0 && porz < 2000 ? porz : null, nome: gia ? gia.n : nome + (marca && nome && !nome.toLowerCase().includes(marca.toLowerCase()) ? ' ' + marca : ''),
             incerti: [], torna: true, fonte: 'Open Food Facts ' + codice, codice });
           return;
         }
@@ -2008,31 +2028,54 @@
         nota.textContent = g > 0 && k !== null ? n0(k * g / 100) + ' kcal · prot ' + g1(r1((numIt(campi.p.value) || 0) * g / 100)) : '';
       }
       scelte(); conti();
-      const r = el('div', 'riga-tasti');
-      r.appendChild(tasto('tasto-primario', 'Aggiungi alla frase', () => {
+      // Due modi (10/12/2026, sua richiesta: «sto per pranzare, voglio solo ricordare i valori di quel pesto»):
+      //   «Aggiungi alla frase»  l'ha mangiato: i grammi servono e finiscono nella frase;
+      //   «Lo mangio dopo»       lo sta per mangiare: il prodotto entra fra i suoi alimenti coi valori e basta, niente
+      //                          nella frase. Poi nella frase lo chiama per nome («150 g di riso crudo con pesto alla
+      //                          genovese Despar»). I grammi qui sono facoltativi: se li scrive, sono la porzione che
+      //                          conta quando nella frase non dice quanti.
+      const salva = dopo => {
         const n = nome.value.trim().replace(/\s+/g, ' '), k = numIt(campi.k.value), g = numIt(campoG.value);
         if (!n) { mostraToast('Scrivi come si chiama'); nome.focus(); return; }
         if (k === null || !(k >= 0 && k <= 900)) { mostraToast('Servono le calorie per 100 g'); return; }
-        if (!(g > 0)) { mostraToast('Scegli quanto ne hai mangiato'); return; }
+        if (!dopo && !(g > 0)) { mostraToast('Scegli quanto ne hai mangiato'); return; }
         const netto = numIt(campoN.value), porz = numIt(campoP.value);
         const parlato = n.toLowerCase().replace(/[^a-zàèéìòù' ]/g, ' ').replace(/\s+/g, ' ').trim();
         const id = d.codice ? 'off_' + d.codice : 'foto_' + parlato.replace(/[^a-z]+/g, '_').slice(0, 40);
+        const prima = (stato.cibiMiei || []).find(x => x.id === id);
         const u = {};
         if (porz > 0) { u.porzione = porz; u.pezzo = porz; }
         if (netto > 0) { u.confezione = netto; u.pacchetto = netto; u.busta = netto; u.scatola = netto; u.vaschetta = netto; }
+        if (dopo && g > 0 && !(porz > 0)) u.porzione = g;
         const c = { id, n: n.replace(/^./, x => x.toUpperCase()), cat: 'miei', k: Math.round(k), p: numIt(campi.p.value) || 0, c: numIt(campi.c.value) || 0,
           g: numIt(campi.g.value) || 0, fib: numIt(campi.fib.value) || 0, d: porz > 0 ? porz : netto > 0 ? netto : 100, s: [parlato],
           f: d.codice && !daEtichetta ? 'Open Food Facts ' + d.codice : 'etichetta (foto)', mio: true, u };
         if (d.codice) c.codice = d.codice;
+        // un prodotto che c'era già (rifacendo la foto) tiene i suoi modi di dirlo e la sua porzione: non torna alla
+        // confezione intera (190 g di pesto) né perde i nomi
+        if (prima) { c.s = [...new Set((prima.s || []).concat(c.s))]; c.u = Object.assign({}, prima.u, c.u); if (prima.d > 0) c.d = prima.d; }
+        if (dopo && g > 0) c.d = g;
         stato.cibiMiei = (stato.cibiMiei || []).filter(x => x.id !== id).concat(c);
         scrivi(); ricaricaInterprete();
         chiudiFoglio();
+        window.scrollTo(0, 0);
+        if (dopo) {
+          rileggi();
+          mostraToast('Salvato: ' + c.n + ' · ' + n0(c.k) + ' kcal, ' + g1(r1(c.p)) + ' g di proteine, ' + g1(r1(c.c)) + ' di carboidrati, ' + g1(r1(c.g)) + ' di grassi per 100 g. '
+            + 'Quando lo mangi scrivilo così: «' + (c.s[0] || parlato) + '», coi grammi (senza, ne conto ' + n0(c.d) + ' g)', null, null, 14000);
+          return;
+        }
         campoFrase.value = (campoFrase.value.trim() ? campoFrase.value.trim().replace(/[,.\s]+$/, '') + ', ' : '') + g1(r1(g)) + ' g di ' + parlato;
         rileggi();
-        window.scrollTo(0, 0);
         mostraToast('Aggiunto: ' + c.n + '. Scegli pasto e giorno, poi Salva');
-      }));
+      };
+      const r = el('div', 'riga-tasti');
+      r.appendChild(tasto('tasto-primario', 'Aggiungi alla frase', () => salva(false)));
       corpo.appendChild(r);
+      corpo.appendChild(el('p', 'nota', 'Non l’hai ancora mangiato? «Lo mangio dopo» salva il prodotto coi suoi valori senza segnare niente: quando mangi lo scrivi nella frase col suo nome. I grammi qui sopra, se li metti, sono la porzione che conto quando non dici quanti.'));
+      const r2 = el('div', 'riga-tasti');
+      r2.appendChild(tasto('tasto-secondario', 'Lo mangio dopo: salvalo e basta', () => salva(true)));
+      corpo.appendChild(r2);
     });
   }
   function apriRicercaProdotti(q, alProdotto) {
@@ -2519,7 +2562,9 @@
     if (!stato.cibiMiei.length) ul3.appendChild(el('li', 'nota', 'Gli alimenti che aggiungi tu, con i valori dell\'etichetta.'));
     stato.cibiMiei.forEach((c, i) => {
       const li = el('li');
-      li.appendChild(el('span', '', c.n + ' · ' + n0(c.k) + ' kcal/100 g'));
+      // 10/12/2026: anche i macro, per «ricordare i valori» di un prodotto salvato per dopo
+      li.appendChild(el('span', '', c.n + ' · ' + n0(c.k) + ' kcal · P ' + g1(Math.round((c.p || 0) * 10) / 10) + ' · C ' + g1(Math.round((c.c || 0) * 10) / 10)
+        + ' · G ' + g1(Math.round((c.g || 0) * 10) / 10) + ' per 100 g'));
       li.appendChild(tasto('', '✕', () => { stato.cibiMiei.splice(i, 1); scrivi(); ricaricaInterprete(); disegnaProfilo(); }));
       ul3.appendChild(li);
     });
