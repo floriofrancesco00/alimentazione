@@ -36,7 +36,9 @@
   // (mozzarella) e ciliegini (pomodori)
   const ECCEZIONI = { pesce: 'pesce_', pesci: 'pesce_', girella: 'girella_', girelle: 'girella_',
     parmigiana: 'parmigiana_', parmigiane: 'parmigiana_', galletto: 'galletto_', galletti: 'galletto_',
-    ciliegina: 'ciliegina_', ciliegine: 'ciliegina_', ciliegino: 'ciliegino_', ciliegini: 'ciliegino_' };
+    ciliegina: 'ciliegina_', ciliegine: 'ciliegina_', ciliegino: 'ciliegino_', ciliegini: 'ciliegino_',
+    // «6 digestive» (il biscotto) e «un digestivo» (il liquore) avevano la stessa radice (11/12/2026)
+    digestive: 'digestive_' };
   function rad(p) {
     if (ECCEZIONI[p]) return ECCEZIONI[p];
     if (p.length < 4 || /^\d/.test(p)) return p;
@@ -152,9 +154,9 @@
     acino: 5, mazzo: 250, gambo: 40, filetto: null, trancio: null, braciola: null, panetto: null, nido: 25, calice: 150,
     pinta: 500, boccale: 500, shot: 40, cubetto: 10, scaglie: 10, spolverata: 5, contorno: null, monoporzione: 25,
     rosetta: 60, michetta: 60, ciabatta: 90, biscotto: null, caramella: 4, cioccolatino: 12, barretta: null, unita: null,
-    capsula: 1, compressa: 1, cespo: 300, cartoccio: null };
+    capsula: 1, compressa: 1, cespo: 300, cartoccio: null, spiedino: null };
   // plurali delle unità → singolare
-  const UNITA_PLURALI = { cespi: 'cespo', cartocci: 'cartoccio', cucchiai: 'cucchiaio', cucchiaini: 'cucchiaino', cucchiaiate: 'cucchiaiata', tazze: 'tazza',
+  const UNITA_PLURALI = { spiedini: 'spiedino', cespi: 'cespo', cartocci: 'cartoccio', cucchiai: 'cucchiaio', cucchiaini: 'cucchiaino', cucchiaiate: 'cucchiaiata', tazze: 'tazza',
     tazzine: 'tazzina', bicchieri: 'bicchiere', bicchierini: 'bicchierino', fette: 'fetta', fettine: 'fettina', pezzi: 'pezzo',
     vasetti: 'vasetto', scatolette: 'scatoletta', scatole: 'scatola', barattoli: 'barattolo', misurini: 'misurino',
     dosi: 'dose', manciate: 'manciata', piatti: 'piatto', piattini: 'piattino', porzioni: 'porzione', ciotole: 'ciotola',
@@ -354,6 +356,9 @@
         return ' ' + ((numero(n) || 1) + 0.5) + ' ' + (u || '');
       });
 
+    // «una birra da 66», «una coca da 33», «un vino da 0,75» (11/12/2026): dopo una bevanda, «da» e un numero senza unità sono la misura della bottiglia: 66 era letto come niente e la birra valeva 330 (mezza). Intero = cl, con la virgola = litri
+    t = t.replace(/ (birra|birre|birretta|coca cola|coca|fanta|sprite|pepsi|aranciata|limonata|chinotto|cedrata|acqua|vino|succo|the|te|estathe|monster|red bull|redbull|bibita|latte|lattina|bottiglia|bottiglietta) da (\d+(?:[.,]\d+)?)(?= |$)(?! ?(?:g|gr|grammi|ml|cl|dl|l|lt|litri|litro|kg|etti|hg)(?: |$))/g,
+      (m, b, n) => /[.,]/.test(n) ? ' ' + b + ' da ' + n + ' l' : ['20', '25', '33', '40', '50', '66', '75'].includes(n) ? ' ' + b + ' da ' + n + ' cl' : m);
     // «olio extravergine di oliva», «olio evo», «olio d'oliva» (09/12/2026): è l'olio, una parola sola («pasta con olio di
     // oliva e grana» contava 30 g di olive e perdeva il piatto)
     t = t.replace(/ olio (?:(?:extra ?vergine|evo|e v o|extra vergine)(?: (?:di|d) oliva)?|(?:di|d) oliva)(?= )/g, ' olio');
@@ -1709,7 +1714,7 @@
     const r1 = x => Math.round(x * 10) / 10;
     return {
       cibo: c.id, nome: c.n, g: Math.round(g * 10) / 10, k: Math.round(c.k * f), p: r1(c.p * f), c: r1(c.c * f), gr: r1(c.g * f),
-      fib: r1((c.fib || 0) * f), n: num, unita: unita || null, come, misura: mis, stima: c.f !== undefined && !/^USDA/.test(c.f),
+      fib: r1((c.fib || 0) * f), n: num, unita: unita || null, come, misura: mis, stima: c.f !== undefined && !/^(USDA|Open Food Facts)/.test(c.f),
       fonte: c.f || 'tuo', testo, dubbio
     };
   }

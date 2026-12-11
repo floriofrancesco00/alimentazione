@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.11-1220';
-  const NOVITA = 'Le Vigorsol del 3 dicembre sono gomme senza zucchero (17 kcal), non caramelle: la parola imparata il 3/12 le teneva caramelle.';
+  const VERSIONE = '2026.12.11-2252';
+  const NOVITA = 'Scaloppine e altri pezzi corretti (nuggets, McNuggets, patatine del Mc, birra da 66…), 35 prodotti di marca con l’etichetta, birre e liquori per nome';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
