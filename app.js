@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.11-2319';
-  const NOVITA = 'In ogni pasto, accanto al nome: proteine, carboidrati, grassi e grammi totali, piccoli';
+  const VERSIONE = '2026.12.12-0021';
+  const NOVITA = 'Testata dei pasti: se macro, grammi e kcal non stanno su una riga, le macro vanno sotto il nome (mai sovrapposte)';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -406,6 +406,7 @@
     for (const v of ['Oggi', 'Peso', 'Profilo']) $('vista' + v).hidden = v !== nome;
     document.querySelectorAll('.scheda').forEach(b => { if (b.dataset.vista === nome) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     window.scrollTo(0, 0);
+    if (nome === 'Oggi') adattaTestate();
     if (nome === 'Peso') disegnaPeso();
     if (nome === 'Profilo') disegnaProfilo();
   }
@@ -1188,7 +1189,20 @@
       carta.appendChild(ul);
       box.appendChild(carta);
     }
+    adattaTestate();
   }
+
+  // 12/12/2026: sul telefono vero i caratteri sono più larghi e grammi e kcal si sovrapponevano. Se nome + macro + kcal + cestino
+  // non stanno su una riga, le macro scendono su una seconda riga sotto il nome (mai sovrapposte). Si rimisura quando
+  // arrivano i font, si torna su «Oggi» o si gira lo schermo.
+  function adattaTestate() {
+    for (const t of document.querySelectorAll('#pasti .pasto-testa')) {
+      t.classList.remove('due');
+      if (t.clientWidth && t.scrollWidth > t.clientWidth + 1) t.classList.add('due');
+    }
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(adattaTestate);
+  window.addEventListener('resize', adattaTestate);
 
   function cancellaPasto(p, qui) {
     const nome = NOMI_PASTI[p].toLowerCase();

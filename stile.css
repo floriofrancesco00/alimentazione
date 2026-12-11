@@ -472,7 +472,14 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
 .pasto-testa > span { margin-left: auto; }
 .pasto-testa { align-items: center; }
 /* 11/12/2026: P · C · G e grammi del pasto, piccoli, tra il nome e le kcal */
-.pasto-testa > .pasto-macro { margin-left: auto; display: flex; align-items: baseline; gap: 7px; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pasto-testa > .pasto-macro { margin-left: auto; display: flex; align-items: baseline; gap: 7px; flex: 0 0 auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pasto-testa > h3, .pasto-testa > .pasto-kcal, .pasto-testa > .tasto-icona { flex: 0 0 auto; }
+/* troppo stretta: nome · kcal · cestino sulla prima riga, macro e grammi sulla seconda */
+.pasto-testa.due { flex-wrap: wrap; row-gap: 2px; }
+.pasto-testa.due > h3 { order: 1; }
+.pasto-testa.due > .pasto-kcal { order: 2; margin-left: auto; }
+.pasto-testa.due > .tasto-icona { order: 3; }
+.pasto-testa.due > .pasto-macro { order: 4; flex-basis: 100%; margin-left: 0; }
 .pasto-testa .pasto-macro .pm { font-size: 12px; font-weight: 600; color: var(--testo-2); margin-left: 0; }
 .pasto-macro .pm i { font-style: normal; font-weight: 800; margin-right: 2px; font-size: 11px; }
 .pasto-macro .pm-p i { color: var(--prot); }
