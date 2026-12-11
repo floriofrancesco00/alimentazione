@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.11-1207';
-  const NOVITA = 'Lettore delle etichette rifatto: legge la foto più volte, capisce la g letta come 9, il testo chiaro su fondo scuro e le due colonne; i numeri non sicuri restano in giallo. Il müesli Vitalis fra i tuoi alimenti e i 300 g di stanotte.';
+  const VERSIONE = '2026.12.11-1220';
+  const NOVITA = 'Le Vigorsol del 3 dicembre sono gomme senza zucchero (17 kcal), non caramelle: la parola imparata il 3/12 le teneva caramelle.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -960,6 +960,31 @@
       if (!gia && x) stato.voci.push(vocePronta(x, 0, nuovoId(), giorno, new Date(2026, 11, 10, 13, 43).getTime(), 'pranzo', testo));
     } catch (e) { /* se qualcosa non va, la frase la può dire lui */ }
     stato.teMatcha1012 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
+  // 11/12/2026, suo controllo della copia: le Vigorsol del 03/12 erano ancora «Caramelle o gomme» 28 g, 109 kcal. Il 03/12
+  // «air action vigorsol» non si conosceva e lui aveva detto «caramelle»: la parola imparata vinceva sulle gomme nuove, e
+  // le correzioni del 06 e dell'08/12 rileggevano sempre caramelle. Si toglie la parola imparata (solo se dice caramelle)
+  // e le voci con le Vigorsol diventano gomme senza zucchero (7 × 1,4 g = 17 kcal), anche se toccate a mano.
+  (function vigorsol1112() {
+    if (stato.vigorsol1112) return;
+    try {
+      const VIG = /vigorsol|air ?action/i;
+      const prima = stato.imparati.length;
+      stato.imparati = stato.imparati.filter(x => !(VIG.test(String(x.parole || '')) && x.cibo !== 'gomme'));
+      if (stato.imparati.length !== prima) ricaricaInterprete();
+      for (const v of stato.voci) {
+        if (v.fisso || v.cibo === 'gomme' || !VIG.test((v.testo || '') + ' ' + (v.pezzo || ''))) continue;
+        if (!/^(caramelle|cioccolato|cioccolato_latte)$/.test(v.cibo) && !(A.cibo(v.cibo) || {}).mio) continue;
+        const x = A.analizza(v.testo || v.pezzo).voci.find(y => y.cibo === 'gomme' && y.g > 0);
+        if (!x) continue;
+        const nv = vocePronta(x, 0, v.gid, v.d, v.t || Date.now(), v.pasto, v.testo);
+        Object.assign(v, { cibo: nv.cibo, nome: nv.nome, g: nv.g, k: nv.k, p: nv.p, c: nv.c, gr: nv.gr, fib: nv.fib, stima: nv.stima,
+          come: nv.come, unita: nv.unita, n: nv.n, misura: nv.misura, dentro: nv.dentro, iv: A.VERSIONE });
+        delete v.mano; delete v.scelto; delete v.toccata; delete v.confermato;
+      }
+    } catch (e) { /* se qualcosa non va, la voce la può correggere lui */ }
+    stato.vigorsol1112 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
   // 11/12/2026 alle 00:15, sua richiesta: «aggiungi che ho mangiato 300 grammi di questi qua, salva tu». Fino alle 4 è
