@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.12-0021';
-  const NOVITA = 'Testata dei pasti: se macro, grammi e kcal non stanno su una riga, le macro vanno sotto il nome (mai sovrapposte)';
+  const VERSIONE = '2026.12.12-0058';
+  const NOVITA = 'Macro e grammi nei pasti';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -3484,7 +3484,7 @@
     chiudiFoglio();
     mostraToast('Cerco la versione nuova…');
     const esito = await controllaVersione();
-    if (esito === 'pronta') { if (puoRicaricare()) { mostraToast('Aggiorno…'); setTimeout(ricarica, 300); } else mostraToast('Versione nuova pronta: si mette da sola appena finisci'); return; }
+    if (esito === 'pronta') { if (puoRicaricare()) { mostraToast('Aggiorno…'); setTimeout(() => { if (!ricarica()) mostraToast('Non riesco a ricaricare adesso: riprova tra un minuto'); }, 300); } else mostraToast('Versione nuova pronta: si mette da sola appena finisci'); return; }
     mostraToast({ 'senza rete': 'Senza rete: ci riprova da sola quando torna', 'non arrivata': 'Non è arrivata: ci riprova da sola tra poco', nessuna: 'Qui gli aggiornamenti non si controllano' }[esito] || 'È già l\'ultima versione');
   }
   (function avvisoAggiornata() {
@@ -3492,7 +3492,7 @@
     let prima = null;
     try { prima = localStorage.getItem(k); localStorage.setItem(k, VERSIONE); } catch (e) { prima = null; }
     if (!prima || prima >= VERSIONE) return;
-    const avvisa = () => mostraToast('✓ Aggiornata da sola' + (NOVITA ? '. Novità: ' + NOVITA : ''), null, null, NOVITA ? 7000 : 4000);
+    const avvisa = () => mostraToast('✓ Aggiornata da sola' + (NOVITA ? '. Novità: ' + NOVITA : ''), null, null, NOVITA ? 4500 : 4000);
     if (!document.hidden) { setTimeout(avvisa, 500); return; }
     const quando = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', quando); setTimeout(avvisa, 500); };
     document.addEventListener('visibilitychange', quando);
