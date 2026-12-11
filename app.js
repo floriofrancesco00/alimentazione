@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.11-2252';
-  const NOVITA = 'Scaloppine e altri pezzi corretti (nuggets, McNuggets, patatine del Mc, birra da 66…), 35 prodotti di marca con l’etichetta, birre e liquori per nome';
+  const VERSIONE = '2026.12.11-2319';
+  const NOVITA = 'In ogni pasto, accanto al nome: proteine, carboidrati, grassi e grammi totali, piccoli';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -1164,8 +1164,20 @@
       if (!qui.length) continue;
       const carta = el('section', 'carta pasto');
       const testa = el('div', 'pasto-testa');
+      const tot = totali(qui);
       testa.appendChild(el('h3', '', NOMI_PASTI[p]));
-      testa.appendChild(el('span', '', n0(totali(qui).k) + ' kcal'));
+      // 11/12/2026: a destra del nome, a sinistra delle kcal: proteine, carboidrati, grassi e grammi totali del pasto, in piccolo
+      const macro = el('div', 'pasto-macro');
+      macro.setAttribute('aria-label', 'Proteine ' + n0(tot.p) + ' grammi, carboidrati ' + n0(tot.c) + ', grassi ' + n0(tot.gr) + ', peso totale ' + n0(qui.reduce((s, v) => s + (v.g || 0), 0)) + ' grammi');
+      for (const [cl, lettera, val] of [['p', 'P', tot.p], ['c', 'C', tot.c], ['g', 'G', tot.gr]]) {
+        const m = el('span', 'pm pm-' + cl);
+        m.appendChild(el('i', '', lettera));
+        m.appendChild(document.createTextNode(n0(val)));
+        macro.appendChild(m);
+      }
+      macro.appendChild(el('span', 'pm pm-peso', n0(qui.reduce((s, v) => s + (v.g || 0), 0)) + ' g'));
+      testa.appendChild(macro);
+      testa.appendChild(el('span', 'pasto-kcal', n0(tot.k) + ' kcal'));
       // cancellare tutto il pasto in un colpo (01/12/2026: la cena segnata tre volte, sbagliata e sovrapposta)
       const via = tasto('tasto-icona piccolo', '🗑', () => cancellaPasto(p, qui));
       via.setAttribute('aria-label', 'Cancella ' + NOMI_PASTI[p].toLowerCase());

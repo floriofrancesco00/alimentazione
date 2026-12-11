@@ -471,6 +471,15 @@ pre.copia { white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, 'SF Mono', Me
 .pasto-testa .tasto-icona.piccolo { width: 34px; height: 34px; font-size: 16px; margin-left: 8px; background: var(--riempi); border: 0; border-radius: 10px; }
 .pasto-testa > span { margin-left: auto; }
 .pasto-testa { align-items: center; }
+/* 11/12/2026: P · C · G e grammi del pasto, piccoli, tra il nome e le kcal */
+.pasto-testa > .pasto-macro { margin-left: auto; display: flex; align-items: baseline; gap: 7px; min-width: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pasto-testa .pasto-macro .pm { font-size: 12px; font-weight: 600; color: var(--testo-2); margin-left: 0; }
+.pasto-macro .pm i { font-style: normal; font-weight: 800; margin-right: 2px; font-size: 11px; }
+.pasto-macro .pm-p i { color: var(--prot); }
+.pasto-macro .pm-c i { color: var(--carb); }
+.pasto-macro .pm-g i { color: var(--gras); }
+.pasto-macro .pm-peso { font-weight: 500; opacity: .85; padding-left: 7px; border-left: 1px solid var(--filo); }
+.pasto-testa > span.pasto-kcal { margin-left: 4px; }
 /* 02/12/2026: quanto manca sotto ogni riquadro, obiettivi mancanti */
 .macro-stato { display: block; margin-top: 5px; font-style: normal; font-size: 12px; font-weight: 700; color: var(--testo-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .macro-stato.fatto { color: var(--ok); }
