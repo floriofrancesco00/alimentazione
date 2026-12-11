@@ -1,145 +1,429 @@
-/* Che Alimentazione Devastante — la tabella nutrizionale letta da una foto (05/12/2026).
+/* Che Alimentazione Devastante — la tabella nutrizionale letta da una foto (05/12/2026, rifatta l'11/12/2026).
 
    Sua richiesta: «se faccio una foto a un qualcosa, l'app capisce cosa può trovare e salva i dati di quello che ho
    mangiato»: il pacchetto di Baiocchi al pistacchio mangiato intero, con la tabella sul retro. Scelta sua: niente
    modello a pagamento, la lettura del testo sul telefono (Tesseract, in `etichetta/`).
 
    Qui c'è solo il testo → numeri, senza browser (si prova con Node: prova_etichetta.js). Il testo che esce da una
-   foto di una confezione è sporco: la «g» diventa «9» («25g» → «259»), le virgole spariscono («7,0g» → «709»), le
-   righe si perdono. Per questo ogni numero ha più letture possibili, e si sceglie quella che torna:
+   foto di una confezione è sporco: la «g» diventa «9», «8» o «€» («25g» → «259», «58g» → «588»), le virgole
+   spariscono («7,0g» → «709»), «11g» diventa «lg» o «ug», le righe si perdono o si spezzano. Per questo ogni numero ha
+   più letture possibili, e si sceglie quella che torna:
    - con la colonna della porzione (28 g: «25g | 7,0g» dice che 259 era 25 e 709 era 7,0);
-   - con le calorie: 4 × proteine + 4 × carboidrati + 9 × grassi + 2 × fibra ≈ kcal (e kcal ≈ kJ ÷ 4,184).
+   - con le calorie: 4 × proteine + 4 × carboidrati + 9 × grassi + 2 × fibra ≈ kcal (e kcal ≈ kJ ÷ 4,184);
+   - (dall'11/12) con più letture della stessa foto: la foto intera, il ritaglio della tabella, il ritaglio coi
+     colori invertiti (testo chiaro su fondo scuro, come la Vitalis). Un numero su cui due letture concordano vale di
+     più. Dalle parole con la loro posizione si ricostruiscono anche le righe della tabella, che la lettura della
+     foto intera spezza in colonne.
    Quello che non si legge si ricava dalla porzione o dalle calorie, e si segna come da controllare: l'ultima parola
-   è sempre sua, sui campi che può correggere. */
+   è sempre sua, sui campi che può correggere.
+
+   11/12/2026, sua critica sulla Vitalis («ha dato dei valori totalmente sballati, deve essere nettamente
+   migliorato»): proteine 32 invece di 11, carboidrati 6 invece di 58, confezione 100 invece di 310 g. */
 (function (radice) {
   'use strict';
 
   const piatto = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const val = x => parseFloat(String(x).replace(',', '.'));
+
+  // le storpiature di Tesseract dentro e intorno ai numeri, prima di cercarli
+  function pulisci(riga) {
+    return String(riga || '')
+      .replace(/(\d)\s?[€&](?=[\s|\]\)}.,;:'"*]|$)/g, '$1g')            // «58€» → 58g
+      .replace(/(\d)q(?=[\s|\])}.,;]|$)/g, '$1g')                          // «58q» → 58g
+      .replace(/(\d)[oO](?=\d)/g, '$10').replace(/(\d)[oO](?=\d)/g, '$10') // «2O1» → 201
+      .replace(/(^|[\s|(\[\]:;=])[oO](?=\s?[g9]\b|[.,]\d)/g, '$10')     // «O g», «Og», «O,5» → 0
+      .replace(/(\d)[lI|](?=\d)/g, '$11')                                  // «8l1» → 811
+      .replace(/(^|[\s|(\[\]])S(?=\d{2})/g, '$15')                        // «S97» → 597
+      .replace(/\bk\s?[jil1d)]\b/gi, 'kJ');                                // «kI», «Kd», «KJ» → kJ
+  }
 
   // un numero letto, con le sue letture possibili e quanto «costa» ognuna (0 = com'è scritto)
   function letture(tok) {
     const out = [];
-    const metti = (v, costo) => { if (isFinite(v) && v >= 0 && !out.some(x => Math.abs(x.v - v) < 1e-9)) out.push({ v, costo }); };
+    const metti = (v, costo) => {
+      if (!isFinite(v) || v < 0) return;
+      const g = out.find(x => Math.abs(x.v - v) < 1e-9);
+      if (g) g.costo = Math.min(g.costo, costo); else out.push({ v, costo });
+    };
+    // la virgola persa («709» → 7,0; «042» → 0,42): ogni posizione, l'ultima costa meno
+    const virgole = (s, c0, cUlt) => {
+      if (s.length < 2 || s.length > 4) return;
+      if (s[0] === '0') { metti(val('0.' + s.slice(1)), c0 + Math.min(0.5, cUlt)); return; }
+      for (let i = s.length - 1; i >= 1; i--) metti(val(s.slice(0, i) + '.' + s.slice(i)), c0 + cUlt + 0.2 * (s.length - 1 - i));
+    };
     const s = tok.s.replace(/\s/g, '').replace(/[oO]/g, '0');
-    const val = x => parseFloat(x.replace(',', '.'));
-    const conSep = /[.,]/.test(s);
-    metti(val(s), tok.u === 'g' || tok.u === '%' || tok.u === 'kcal' || tok.u === 'kj' ? 0 : 0.6);
+    const sep = /[.,]/.test(s);
+    const conUnita = tok.u === 'g' || tok.u === '%' || tok.u === 'kcal' || tok.u === 'kj';
+    const zeroDavanti = !sep && /^0\d/.test(s);
+    // «lg», «ug»: solo le letture delle lettere, mai «com'è scritto»
+    if (tok.alt) { for (const a of tok.alt) metti(val(a.s), a.costo); return out; }
+    metti(val(s), (conUnita ? 0 : 0.6) + (zeroDavanti ? 1.5 : 0));
     if (tok.u === 'kcal' || tok.u === 'kj' || tok.u === '%') return out;
-    // la «g» letta come «9»: «259» → 25, «0,709» → 0,70
-    if (!tok.u && /\d9$/.test(s)) {
-      const t = s.slice(0, -1);
-      metti(val(t), 0.3);
-      // e la virgola persa: «709» → 7,0
-      if (!/[.,]/.test(t) && t.length >= 2) metti(val(t.slice(0, -1) + '.' + t.slice(-1)), 0.8);
+    // la «g» letta come «9» o «8»: «259» → 25, «588» → 58, «0,709» → 0,70, «748» → 7,4
+    if (!tok.u && /\d[98]$/.test(s) && s.replace(/[.,]/, '').length >= 2) {
+      const t = s.slice(0, -1), c = s.endsWith('9') ? 0.3 : 0.45;
+      if (!/[.,]$/.test(t)) {
+        metti(val(t), c + (!/[.,]/.test(t) && /^0\d/.test(t) ? 1.5 : 0));
+        if (!/[.,]/.test(t)) virgole(t, c, 0.5);
+      }
     }
     // la virgola persa: «90g» → 9,0; «46» → 4,6; «100» → 10,0 o 1,00
-    if (!conSep && s.length >= 2 && s.length <= 4) for (let i = s.length - 1; i >= 1; i--) metti(val(s.slice(0, i) + '.' + s.slice(i)), (tok.u === 'g' ? 1.2 : 1) + 0.2 * (s.length - 1 - i));
+    if (!sep) virgole(s, 0, tok.u === 'g' ? 1.2 : 1);
     return out;
   }
 
   // i numeri di una riga, nell'ordine: «25g | 7,0g | 10%» → tre gettoni
   function gettoni(riga) {
     const out = [];
-    const re = /(<\s*)?(\d+(?:\s?[.,]\s?\d+)?)\s*(kcal|kca1|keal|kcai|kcat|kal|kj|kl|g\b|gr\b|%)?/gi;
+    const t = pulisci(riga);
+    const re = /(<\s*)?(\d+(?:\s?[.,]\s?\d+)?)\s*(kcal|kca1|keal|kcai|kcat|kcol|kcel|kal|kj|kl|mg|ml|g\b|gr\b|%)?/gi;
     let m;
-    while ((m = re.exec(riga))) {
+    while ((m = re.exec(t))) {
       let u = (m[3] || '').toLowerCase();
       if (/^k[a-z1]*l$|^kal$/.test(u)) u = 'kcal';
       else if (u === 'kl') u = 'kj';
       else if (u === 'gr') u = 'g';
       out.push({ s: m[2], u: u || null, meno: !!m[1], i: m.index });
     }
-    return out;
+    // «11g» letto come «lg», «ug», «Ilg»: lettere al posto delle cifre, solo se subito dopo c'è la «g»
+    const re2 = /(^|[\s|(\[\]:])([lI|u1]{1,3})\s?[g9€](?=[\s|\])}.,;:'"]|$)/g;
+    while ((m = re2.exec(t))) {
+      const lettere = m[2];
+      if (/^1+$/.test(lettere)) continue;   // già preso sopra
+      const uni = lettere.replace(/u/g, '11').replace(/[lI|]/g, '1');
+      const alt = [{ s: uni, costo: 0.7 }];
+      if (/^[lI|]$/.test(lettere)) alt.push({ s: '11', costo: 0.8 });
+      out.push({ s: uni, u: 'g', meno: false, i: m.index + m[1].length, alt, lettere: true });
+    }
+    return out.sort((a, b) => a.i - b.i);
   }
 
   const CAMPI = [
-    ['g', r => /grass[il1i]|grasses|lipid|\bfat\b/.test(r) && !/satur|di cui|acidi|dont|of which/.test(r)],
-    ['c', r => /ca[rt]b[o0][il1i]?d|glucid|carbohydr/.test(r) && !/zucch|sucres|sugar|di cui|dont/.test(r)],
-    ['fib', r => /fibr/.test(r)],
-    ['p', r => /prot[eé]|protei/.test(r)],
+    ['g', r => /gr?ass|[gcq]ras[sg5]|grasa|lipid|\bfat\b|matieres gr/.test(r) && !/satur|di cui|acidi|dont|of which|insatur|monoins|polins/.test(r)],
+    ['c', r => /ca[rt]b[o0]|[gc]atb[o0]|b[o0]idr|rb[o0]id|glucid|carbohydr/.test(r) && !/zucch|sucres|sugar|di cui|dont|poliol/.test(r)],
+    ['fib', r => /fibr|fibe/.test(r)],
+    ['p', r => /prot[eé]|protei|rotein|otein|\bote ?ine\b|\bteine\b/.test(r)],
     ['sale', r => /\bsale\b|\bsel\b|\bsalt\b/.test(r)],
   ];
+  const RIGA_ENERGIA = r => /energ|nergia|valore energ/.test(r);
+  const RIGA_RIFERIMENTO = r => /riferimento|assunzion|adulto|reference|8400|2000 kcal/.test(r);
 
-  function leggiTabella(testo) {
-    const righe = String(testo || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean);
-    const tutto = piatto(righe.join('\n'));
-    const ris = { k: null, kj: null, p: null, c: null, g: null, fib: null, sale: null, porzione: null, netto: null, nome: '', incerti: [], ricavati: [], trovati: 0 };
+  // le righe della tabella dalle parole con la loro posizione (la lettura della foto intera le spezza in colonne):
+  // si raggruppano per altezza, tenendo conto della foto storta (la pendenza delle righe di Tesseract)
+  function righeDaParole(parole) {
+    const ps = (parole || []).filter(w => w && w.t && String(w.t).trim());
+    if (!ps.length) return [];
+    const hs = ps.map(w => w.y1 - w.y0).sort((a, b) => a - b);
+    const h = Math.max(4, hs[hs.length >> 1] || 10);
+    const perLinea = new Map();
+    for (const w of ps) if (w.l !== undefined) { if (!perLinea.has(w.l)) perLinea.set(w.l, []); perLinea.get(w.l).push(w); }
+    const pend = [];
+    for (const ws of perLinea.values()) {
+      if (ws.length < 2) continue;
+      ws.sort((a, b) => a.x0 - b.x0);
+      const a = ws[0], b = ws[ws.length - 1], dx = (b.x0 + b.x1) / 2 - (a.x0 + a.x1) / 2;
+      if (dx > 3 * h) pend.push(((b.y0 + b.y1) / 2 - (a.y0 + a.y1) / 2) / dx);
+    }
+    pend.sort((a, b) => a - b);
+    const s = pend.length ? Math.max(-0.2, Math.min(0.2, pend[pend.length >> 1])) : 0;
+    const yc = w => (w.y0 + w.y1) / 2 - s * (w.x0 + w.x1) / 2;
+    const righe = [];
+    for (const w of ps.slice().sort((a, b) => yc(a) - yc(b))) {
+      const r = righe.length && Math.abs(yc(w) - righe[righe.length - 1].y) < h * 0.55 ? righe[righe.length - 1] : null;
+      if (r) { r.ws.push(w); r.y = (r.y * (r.ws.length - 1) + yc(w)) / r.ws.length; } else righe.push({ y: yc(w), ws: [w] });
+    }
+    return righe.map(r => r.ws.sort((a, b) => a.x0 - b.x0).map(w => w.t).join(' '));
+  }
 
-    // la porzione: «(6x28g)», «per porzione (28 g)», «100g | 28g»
-    let porzioni = null;
-    const mx = tutto.match(/(\d{1,2})\s*[x×]\s*(\d{1,3}(?:[.,]\d)?)\s*[g9]/);
-    if (mx) { porzioni = +mx[1]; ris.porzione = parseFloat(mx[2].replace(',', '.')); }
+  // porzione, peso della confezione e nome: dal testo di tutte le letture insieme
+  function confezione(testi) {
+    const ris = { porzione: null, netto: null, nome: '', porzioni: null };
+    const righe = testi.flatMap(t => String(t || '').split(/\r?\n/)).map(r => r.trim()).filter(Boolean);
+    const tutto = piatto(righe.map(pulisci).join('\n'));
+    const num = x => parseFloat(String(x).replace(',', '.'));
+    const ok = n => n > 0 && n <= 1000 && n !== 100;
+    // la porzione: «(6x28g)», «una porzione = 30 g», «per porzione (30 g)», «porzione di 250 ml», «6 porzioni da 250 ml».
+    // Il numero si prende intero e poi, se finisce con 9 o 8 senza unità, si toglie la «g» letta male («289» → 28):
+    // l'11/12 «(6x28» senza la g diventava 2 + «8» e la porzione 2 g mandava fuori strada tutti i conti.
+    const N = String.raw`(\d{1,4}(?:[.,]\d{1,2})?)(?![\d.,]*\d)\s*(g\b|m[li1]\b|m\b)?`;
+    const numero = (v, u) => {
+      v = String(v);
+      if (!u && !/[.,]/.test(v) && v.length >= 3 && /[98]$/.test(v)) v = v.slice(0, -1);
+      return num(v);
+    };
+    // tutte le porzioni scritte in tutte le letture, e poi la più credibile: con l'unità, trovata più volte, e mai
+    // quella con l'ultima cifra persa (l'11/12 su WebKit «6 porzioni da 25 a» in due letture batteva «da 250 MI.»)
+    const candP = [];
+    const aggiungi = (s, u, punti, porzioni) => {
+      const v = numero(s, u);
+      if (ok(v)) candP.push({ v, cifre: String(s).replace(/[.,].*$/, ''), punti: punti + (u ? 1.5 : 0), porzioni });
+    };
+    for (const m of tutto.matchAll(new RegExp(String.raw`(\d{1,2})\s*[x×]\s*` + N, 'g'))) {
+      aggiungi(m[2], m[3], 1, +m[1]);
+      // «(6x280)»: la g letta 0 (11/12, WebKit sui Baiocchi): anche 28, e decide il peso della confezione
+      if (!m[3] && /^\d{2}0$/.test(m[2])) aggiungi(m[2].slice(0, -1), null, 0.5, +m[1]);
+    }
+    const prove = [
+      String.raw`porzione\s*(?:=|:|da|di|\()?\s*` + N,
+      String.raw`porzioni?\s*(?:da|di)\s*` + N,
+      String.raw`porzione[^0-9\n]{0,14}\(\s*` + N + String.raw`\s*\)`,
+      String.raw`\b100\s*(?:g|ml|9)\s*[|\]\[l(]?\s*` + N,
+    ];
+    for (const re of prove) for (const m of tutto.matchAll(new RegExp(re, 'g'))) aggiungi(m[1], m[2], 0);
+    const perValore = new Map();
+    for (const c of candP) {
+      const o = perValore.get(c.v);
+      if (!o) perValore.set(c.v, { ...c, volte: 1 });
+      else { o.volte++; if (c.punti > o.punti) o.punti = c.punti; if (c.porzioni) o.porzioni = c.porzioni; }
+    }
+    const valoriP = [...perValore.values()];
+    // i pesi scritti con l'unità («168g», «310 g ℮», «1689» con la g letta 9): porzioni × porzione che ci torna = +2
+    const pesi = [...tutto.matchAll(/(?:^|[^\d.,])(\d{2,4})(?:[.,]\d+)?\s*(g|ml|℮|9|8)?(?![\d.,]*\d)/g)]
+      .flatMap(m => m[2] === '9' || m[2] === '8' ? [+m[1]] : m[2] ? [+m[1]] : /^\d{3,4}$/.test(m[1]) && /[98]$/.test(m[1]) ? [+m[1].slice(0, -1)] : []);
+    for (const o of valoriP) {
+      if (o.porzioni && pesi.some(x => Math.abs(x - o.porzioni * o.v) <= 0.01 * o.porzioni * o.v)) o.punti += 2;
+      o.punti += 0.5 * Math.min(2, o.volte - 1);
+      if (valoriP.some(x => x !== o && x.cifre.length === o.cifre.length + 1 && x.cifre.startsWith(o.cifre))) o.punti -= 1.2;
+    }
+    valoriP.sort((a, b) => b.punti - a.punti);
+    if (valoriP.length) { ris.porzione = valoriP[0].v; if (valoriP[0].porzioni) ris.porzioni = valoriP[0].porzioni; }
+    // le porzioni nella confezione: «contiene circa 10 porzioni», «contiene 6 porzioni da 250 ml»
+    const mc = tutto.match(/contien[ei]\s*(?:circa\s*)?(\d{1,3})\s*porzion/);
+    if (mc && !ris.porzioni) ris.porzioni = +mc[1];
     if (!ris.porzione) {
-      const mp = tutto.match(/porzione[^0-9\n]{0,12}(\d{1,3}(?:[.,]\d)?)\s*(g|ml)/) || tutto.match(/\b100\s*[g9]\s*[|\]\[l(]?\s*(\d{1,3})\s*(g|9)\b/);
-      if (mp) { let v = mp[1]; if (mp[2] === '9' && /\d9$/.test(v)) v = v.slice(0, -1); const n = parseFloat(v.replace(',', '.')); if (n > 0 && n <= 400 && n !== 100) ris.porzione = n; }
+      // «6 porzioni da 250,» senza l'unità letta
+      const md = tutto.match(/porzioni?\s*da\s*(\d{2,3})(?=[\s,.;:|)]|$)/);
+      if (md && ok(+md[1])) ris.porzione = +md[1];
     }
-    // il peso della confezione: «168 g ℮», «peso netto 168 g», o porzioni × porzione
-    const mn = tutto.match(/(?:peso netto|contenuto netto|net wt|poids net|peso)\s*:?\s*(\d{2,4}(?:[.,]\d)?)\s*(g|kg|ml)/);
-    if (mn) ris.netto = parseFloat(mn[1].replace(',', '.')) * (mn[2] === 'kg' ? 1000 : 1);
-    if (!ris.netto) {
-      const me = tutto.match(/\b(\d{2,4})\s*(g\s*)?[e€℮](?=\s|$|\))/m);
-      // (non la data di scadenza: «10/07/2027 (P)» dava una confezione da 2027 g)
-      if (me && !(/^(19|20)\d\d$/.test(me[1]) && !me[2])) { let v = me[1]; if (!me[2] && /\d9$/.test(v)) v = v.slice(0, -1); const n = +v; if (n >= 10 && n <= 5000) ris.netto = n; }
+    // il peso della confezione, fra più candidati col loro punteggio (11/12: «Fibre 748 228 e» dava 228, «Energia 3420 è»
+    // dava 3420, «6% = 5 LE» 5 litri). Mai dalle righe dei valori; il segno ℮ vale solo con l'unità («310g e», «1,5 L e»)
+    // o su una riga corta; i litri solo coi decimali o fino a 3 («1,5 L»).
+    const sicure = righe.filter(r => { const p = piatto(r); return !CAMPI.some(([, f]) => f(p)) && !RIGA_ENERGIA(p) && !/satur|zucch|sucres|kcal|kj\b/.test(p); }).map(r => piatto(pulisci(r)));
+    const conv = (n, u) => n * (/^(kg|l|lt|litri?)$/.test(u) ? 1000 : u === 'cl' ? 10 : 1);
+    const cand = [];
+    for (const r of sicure) {
+      let m = r.match(/(?:peso netto|contenuto netto|net wt|poids net|peso)\s*:?\s*(\d{1,4}(?:[.,]\d{1,2})?)\s*(kg|g|ml|cl|l|lt)\b/);
+      if (m) cand.push({ v: conv(num(m[1]), m[2]), punti: 3 });
+      const re = /(?:^|[^\d.,])(\d{1,4}(?:[.,]\d{1,2})?)\s*(kg|g|gr|ml|cl|l|lt)\s*[e€℮](?=\s|$|[)|.,;'"])/g;
+      while ((m = re.exec(r))) {
+        const u = m[2] === 'gr' ? 'g' : m[2];
+        if (/^(l|lt)$/.test(u) && !/[.,]/.test(m[1]) && num(m[1]) > 3) continue;
+        cand.push({ v: conv(num(m[1]), u), punti: 2 + (r.length <= 30 ? 0.5 : 0) });
+      }
+      // senza unità: «168 ℮», o «168 e» su una riga corta; mai la data di scadenza («10/07/2027 (P)»)
+      const mu = r.match(/(?:^|[^\d/.,])(\d{2,4})\s*(℮|e(?=\s*$|\s*[)(]))/);
+      if (mu && !/^(19|20)\d\d$/.test(mu[1]) && (mu[2] === '℮' || r.length <= 24)) cand.push({ v: +mu[1], punti: mu[2] === '℮' ? 1.2 : 0.8 });
     }
-    if (!ris.netto && porzioni && ris.porzione) ris.netto = Math.round(porzioni * ris.porzione * 10) / 10;
+    if (ris.porzioni && ris.porzione) cand.push({ v: Math.round(ris.porzioni * ris.porzione * 10) / 10, punti: 1.5 });
+    const stima = ris.porzioni && ris.porzione ? ris.porzioni * ris.porzione : null;
+    for (const c of cand) {
+      if (stima && Math.abs(c.v - stima) <= stima * 0.15) c.punti += 1;          // torna con «circa 10 porzioni da 30 g»
+      if (ris.porzione && c.v < ris.porzione) c.punti -= 3;                       // una confezione più piccola della porzione
+    }
+    const buoni = cand.filter(c => c.v >= 10 && c.v <= 10000 && c.punti > 0).sort((a, b) => b.punti - a.punti);
+    const netto = buoni.length ? buoni[0].v : null;
+    ris.netto = netto;
     // il nome: la denominazione prima di «Ingredienti» («Biscotti farciti con crema al pistacchio - Ingredienti: …»)
     const mnome = righe.join(' ').match(/([A-ZÀ-Úa-zà-ú][A-Za-zÀ-ú' ,]{6,70}?)\s*[-–—:]\s*Ingredient[ie]/);
     if (mnome) ris.nome = mnome[1].replace(/^[^A-ZÀ-Ú]*(?=[A-ZÀ-Ú])/, '').replace(/\s+/g, ' ').trim();
+    return ris;
+  }
 
-    // calorie e kJ: anche su due righe («Energia 2112 kJ 591 kJ» / «505 kcal 141 kcal»)
-    const iEn = righe.findIndex(r => /energ|valore energetico/.test(piatto(r)));
-    const zona = iEn >= 0 ? righe.slice(iEn, iEn + 3).join(' ') : righe.join(' ');
-    const gEn = gettoni(zona);
+  // da un testo: le calorie possibili e i grammi possibili di ogni campo, con la porzione P (se si conosce)
+  function candidatiDi(testo, P) {
+    const righe = String(testo || '').split(/\r?\n/).map(r => r.trim()).filter(Boolean);
+    const piatte = righe.map(piatto);
+    const candK = [];
+    // calorie e kJ: dalla riga dell'energia fino ai grassi (anche su più righe: «Energia 2112 kJ 591 kJ» / «505 kcal»);
+    // mai i 2000 kcal delle assunzioni di riferimento
+    // (tutte le righe con «energia», non solo la prima: l'11/12 sui Baiocchi le calorie stavano sotto la seconda)
+    const inizi = piatte.map((p, i) => RIGA_ENERGIA(p) ? i : -1).filter(i => i >= 0).slice(0, 3);
+    const iEn = inizi.length ? inizi[0] : -1;
+    const inZona = new Set();
+    for (const i0 of inizi) {
+      let fine = Math.min(righe.length, i0 + 7);
+      for (let j = i0 + 2; j < fine; j++) if (CAMPI.some(([c, f]) => c !== 'sale' && f(piatte[j]))) { fine = j; break; }
+      for (let j = i0; j < fine; j++) if (!RIGA_RIFERIMENTO(piatte[j])) inZona.add(j);
+    }
+    if (!inizi.length) righe.forEach((r, j) => { if (!RIGA_RIFERIMENTO(piatte[j])) inZona.add(j); });
+    const gEn = [...inZona].sort((a, b) => a - b).flatMap(j => gettoni(righe[j]));
     const kcalT = gEn.filter(t => t.u === 'kcal'), kjT = gEn.filter(t => t.u === 'kj');
-    const candK = [];   // { v, costo }
-    const P = ris.porzione;
-    const daColonne = (lista, fattore) => {
-      // il primo è per 100 g, il secondo per porzione
-      if (lista[0]) for (const l of letture(lista[0])) candK.push({ v: l.v * fattore, costo: l.costo });
-      if (lista[1] && P) for (const l of letture(lista[1])) candK.push({ v: l.v * fattore * 100 / P, costo: l.costo + 0.7 });
+    const daColonne = (lista, fattore, extra) => {
+      // due valori nel rapporto della porzione («13 kcal 33 kcal» con 250 ml): il piccolo è per 100, l'altro per porzione
+      const coppia = new Map();
+      if (P) for (const x of lista.slice(0, 3)) for (const y of lista.slice(0, 3)) {
+        const a = val(x.s), b = val(y.s);
+        // (prova forte: l'11/12 sui Baiocchi numeri sbagliati della colonna della porzione tornavano con 141 kcal)
+        if (x !== y && a > 0 && Math.abs(b - a * P / 100) <= Math.max(1, 0.06 * a * P / 100)) { coppia.set(x, -1.2); if (!coppia.has(y)) coppia.set(y, 1.5); }
+      }
+      // la prima colonna con una cifra persa davanti («05 kcal | 141 kcal» con 28 g: 141 → 502-505, e «05» è la coda
+      // di 505): la seconda è la porzione (11/12, Baiocchi)
+      if (P && P < 100 && lista.length >= 2) {
+        const [x, y] = lista, b = val(y.s);
+        if (/^\d{2,3}$/.test(x.s) && b > 0) {
+          for (let n = Math.ceil((b - 0.5) * 100 / P); n <= Math.floor((b + 0.5) * 100 / P); n++) {
+            if (String(n).length > x.s.length && String(n).endsWith(x.s)) { coppia.set(y, 1.5); candK.push({ v: n * fattore, costo: -0.6 + extra, kj: fattore !== 1 }); break; }
+          }
+        }
+      }
+      lista.slice(0, 3).forEach((t, n) => {
+        const cp = coppia.get(t) || 0;
+        for (const l of letture(t)) {
+          candK.push({ v: l.v * fattore, costo: l.costo + extra + [0, 0.4, 0.8][n] + cp, kj: fattore !== 1 });
+          if (P) candK.push({ v: l.v * fattore * 100 / P, costo: l.costo + extra + [1, 0.7, 1][n] - (cp > 0 ? 1.2 : 0), kj: fattore !== 1 });
+        }
+      });
     };
-    daColonne(kcalT, 1);
-    daColonne(kjT, 1 / 4.184);
-    if (kjT[0]) ris.kj = parseFloat(kjT[0].s.replace(',', '.'));
+    daColonne(kcalT, 1, iEn >= 0 ? 0 : 0.5);
+    daColonne(kjT, 1 / 4.184, iEn >= 0 ? 0.1 : 0.6);
+    // kcal e kJ che concordano: più sicuri
+    for (const x of candK) if (!x.kj && candK.some(y => y.kj && Math.abs(y.v - x.v) <= Math.max(1.5, 0.015 * x.v))) x.costo -= 0.3;
+    const kj = kjT[0] ? val(kjT[0].s) : null;
 
     // i grammi di ogni campo: prima colonna (100 g), seconda (porzione) per controllo
     const cand = {};
     for (const [campo, prova] of CAMPI) {
-      const i = righe.findIndex(r => prova(piatto(r)));
-      if (i < 0) continue;
-      // i numeri dopo la parola; se la riga non ne ha, quelli della riga dopo (l'OCR a volte va a capo)
-      const toks = gettoni(righe[i]).filter(t => t.u !== '%' && t.u !== 'kcal' && t.u !== 'kj');
       const lista = [];
-      const a = toks[0], b = toks[1];
-      if (a) {
+      let rango = 0;
+      for (let i = 0; i < righe.length && rango < 3; i++) {
+        const p = piatte[i];
+        if (!prova(p)) continue;
+        // i numeri dopo la parola; se la riga non ne ha, quelli della riga dopo (l'OCR a volte va a capo)
+        const parola = p.match(campo === 'g' ? /gr?ass|[gcq]ras[sg5]|grasa|lipid|fat|matieres/ : campo === 'c' ? /ca[rt]b[o0]|[gc]atb[o0]|b[o0]idr|rb[o0]id|glucid|carbohydr/ :
+          campo === 'fib' ? /fibr|fibe/ : campo === 'p' ? /prot|otein|rotei|ote ?ine|teine/ : /sale|sel|salt/);
+        const dopo = parola ? p.slice(parola.index) : p;
+        let fonte = dopo;
+        let toks = gettoni(dopo).filter(t => t.u !== '%' && t.u !== 'kcal' && t.u !== 'kj' && t.u !== 'mg' && t.u !== 'ml');
+        let costoRiga = 0.4 * rango + (righe[i].length > 70 ? 0.6 : 0);
+        if (!toks.length && i + 1 < righe.length && !CAMPI.some(([, f]) => f(piatte[i + 1])) && !RIGA_ENERGIA(piatte[i + 1])) {
+          fonte = piatte[i + 1];
+          toks = gettoni(fonte).filter(t => t.u !== '%' && t.u !== 'kcal' && t.u !== 'kj' && t.u !== 'mg' && t.u !== 'ml');
+          costoRiga += 0.3;
+        }
+        rango++;
+        if (!toks.length) continue;
+        const a = toks[0];
+        // la seconda colonna è la porzione solo se viene prima della percentuale della prima: «79] 6% … +2» (11/12,
+        // Baiocchi) col 2 dei disegni accanto confermava 7 g di carboidrati
+        const tuttiDopo = gettoni(fonte);
+        const b = toks[1] && !tuttiDopo.some(t => t.u === '%' && t.i > toks[0].i && t.i < toks[1].i) ? toks[1] : null;
         for (const la of letture(a)) {
-          let costo = la.costo;
+          let costo = la.costo + costoRiga, confermato = false, smentito = false;
+          let v = la.v;
           if (b && P) {
             // la colonna della porzione conferma o smentisce
-            const best = Math.min(...letture(b).map(lb => Math.abs(lb.v - la.v * P / 100) / Math.max(0.3, la.v * P / 100) + lb.costo * 0.3));
-            costo += best < 0.12 ? -0.5 : 0.6;
+            // (una lettura della porzione che torna entro l'8%, o 0,15 g: conferma; meno se anche lei è un'ipotesi)
+            const atteso = v * P / 100;
+            const conferme = letture(b).filter(lb => lb.costo <= 1.25 && Math.abs(lb.v - atteso) <= Math.max(0.15, 0.08 * atteso)).map(lb => lb.costo);
+            costo += conferme.length ? -0.7 + 0.25 * Math.min(...conferme) : (b.lettere || a.lettere ? 0.3 : 0.6);
+            confermato = conferme.length > 0;
+            // smentito: la porzione è letta bene (un numero vero, non un'ipotesi) e dice un'altra cosa
+            smentito = !confermato && letture(b).some(lb => lb.costo <= 0.3);
           }
-          if (la.v > 100) costo += 5;
+          if (v > 100) costo += 5;
           // quello che un'etichetta non dice quasi mai: più di 30 g di fibra, più di 10 g di sale, più di 50 di proteine
-          if ((campo === 'fib' && la.v > 30) || (campo === 'sale' && la.v > 10) || (campo === 'p' && la.v > 50)) costo += 1.5;
-          if (a.meno) la.v = la.v / 2;   // «<0,5 g»
-          lista.push({ v: la.v, costo });
+          if ((campo === 'fib' && v > 30) || (campo === 'sale' && v > 10) || (campo === 'p' && v > 50)) costo += 1.5;
+          if (a.meno) v = v / 2;   // «<0,5 g»
+          lista.push({ v, costo, conf: !!confermato, smentito });
         }
-        // la prima colonna letta male («20» per 25) ma la porzione buona («7,0g»): il valore dalla porzione
-        if (b && P) for (const lb of letture(b)) { const v = lb.v * 100 / P; if (v <= 100 && !lista.some(x => Math.abs(x.v - v) < 0.6)) lista.push({ v, costo: lb.costo + 1.1 }); }
-      } else if (b && P) {
-        for (const lb of letture(b)) lista.push({ v: lb.v * 100 / P, costo: lb.costo + 0.8 });
+        if (b && P) {
+          // la prima colonna letta male («20» per 25) ma la porzione buona («7,0g»): il valore dalla porzione
+          for (const lb of letture(b)) { const v = lb.v * 100 / P; if (v <= 100 && !lista.some(x => Math.abs(x.v - v) < 0.6)) lista.push({ v, costo: lb.costo + costoRiga + 1.1 }); }
+        }
+        // solo la colonna della porzione letta (la prima persa): «Carboidrati … 17g | 6%»
+        if (!b && P) for (const lb of letture(a)) lista.push({ v: lb.v * 100 / P, costo: lb.costo + costoRiga + 1.5 });
       }
-      // solo la colonna della porzione letta (la prima persa): «Carboidrati … 17g | 6%»
-      if (a && !b && P && toks.length === 1) for (const lb of letture(a)) lista.push({ v: lb.v * 100 / P, costo: lb.costo + 1.5 });
-      if (lista.length) cand[campo] = lista.sort((x, y) => x.costo - y.costo).slice(0, 4);
+      if (lista.length) cand[campo] = lista;
+    }
+    // i numeri delle calorie letti così come sono (anche dai kJ), per la prova delle due colonne fra letture diverse
+    const diretti = kcalT.flatMap(t => letture(t).filter(l => l.costo <= 0.5).map(l => l.v))
+      .concat(kjT.flatMap(t => letture(t).filter(l => l.costo <= 0.5).map(l => l.v / 4.184)));
+    return { candK, cand, kj, diretti };
+  }
+
+  // più letture della stessa foto: lo stesso valore trovato da più letture costa meno
+  // (accordo = false: il testo di Tesseract e le righe ricostruite dalle sue parole sono la stessa lettura, non due prove;
+  // l'11/12 su WebKit «Fibre 4g» trovato in tutti e due valeva come confermato)
+  function unisci(liste, tolleranza, accordo = true) {
+    const out = [];
+    liste.forEach((lista, n) => {
+      for (const x of lista) {
+        let o = out.find(y => Math.abs(y.v - x.v) <= tolleranza(x.v));
+        if (!o) { o = { v: x.v, costo: x.costo, conf: false, smentito: true, solo: x.solo !== undefined ? x.solo : x.costo, da: new Map() }; out.push(o); }
+        o.solo = Math.min(o.solo, x.solo !== undefined ? x.solo : x.costo);
+        if (!x.smentito) o.smentito = false;
+        if (x.costo < o.costo) { o.costo = x.costo; o.v = x.v; }
+        if (x.conf) o.conf = true;
+        o.da.set(n, Math.min(o.da.has(n) ? o.da.get(n) : Infinity, x.costo));
+      }
+    });
+    for (const o of out) {
+      const accordi = [...o.da.values()].filter(c => c <= 1).length;
+      if (accordo) o.costo -= Math.min(0.7, 0.35 * Math.max(0, accordi - 1));
+      delete o.da;
+    }
+    return out.sort((a, b) => a.costo - b.costo);
+  }
+
+  // input: un testo, o più letture ([testo, …] o [{ testo, parole }, …])
+  function leggiTabella(input) {
+    const lettureFoto = (Array.isArray(input) ? input : [input]).map(x => typeof x === 'string' || !x ? { testo: x || '' } : x);
+    const gruppi = lettureFoto.map(l => {
+      const t = [String(l.testo || '')];
+      if (l.parole && l.parole.length) t.push(righeDaParole(l.parole).join('\n'));
+      return t;
+    });
+    const conf = confezione(gruppi.flat());
+    const ris = { k: null, kj: null, p: null, c: null, g: null, fib: null, sale: null, porzione: conf.porzione, netto: conf.netto, nome: conf.nome,
+      incerti: [], ricavati: [], trovati: 0 };
+
+    // la porzione dalle due colonne dell'energia, se non è scritta: 597 kJ / 1991 kJ → 30 g
+    if (!ris.porzione) {
+      for (const t of gruppi.flat()) {
+        const righe = String(t).split(/\r?\n/);
+        const i = righe.findIndex(r => RIGA_ENERGIA(piatto(r)));
+        if (i < 0) continue;
+        const kj = righe.slice(i, i + 3).flatMap(r => gettoni(r)).filter(x => x.u === 'kj');
+        if (kj.length >= 2) {
+          const a = val(kj[0].s), b = val(kj[1].s), P = 100 * b / a;
+          if (a > 0 && P >= 5 && P <= 500 && P !== 100) { ris.porzione = Math.abs(P - Math.round(P / 5) * 5) <= P * 0.03 ? Math.round(P / 5) * 5 : Math.round(P); ris.porzioneRicavata = true; break; }
+        }
+      }
+    }
+    const P = ris.porzione;
+
+    // i candidati di ogni lettura (testo di Tesseract e righe ricostruite insieme), poi tutte le letture insieme
+    const perLettura = gruppi.map(ts => {
+      const parti = ts.map(t => candidatiDi(t, P));
+      const cand = {};
+      for (const [campo] of CAMPI) cand[campo] = unisci(parti.map(x => x.cand[campo] || []), () => 1e-6, false).map(x => ({ v: x.v, costo: x.costo, conf: x.conf, smentito: x.smentito, solo: x.solo }));
+      return { candK: unisci(parti.map(x => x.candK), () => 1e-6, false), cand, kj: parti.map(x => x.kj).find(x => x !== null) };
+    });
+    ris.kj = perLettura.map(x => x.kj).find(x => x !== null && x !== undefined) || null;
+    const tolG = v => Math.max(0.051, 0.012 * v);
+    const cand = {};
+    for (const [campo] of CAMPI) {
+      const u = unisci(perLettura.map(x => x.cand[campo]), tolG);
+      if (u.length) cand[campo] = u.slice(0, 5);
+    }
+    const candK = unisci(perLettura.map(x => x.candK), v => Math.max(1, 0.01 * v));
+    // le due colonne anche fra letture diverse: «33 kcal» in una e «13 kcal» in un'altra, con 250 ml, dicono che 13 è
+    // per 100 e 33 per porzione (11/12, tè Matcha: vinceva il 33)
+    if (P && P !== 100) {
+      const diretti = gruppi.flatMap(ts => ts.flatMap(t => candidatiDi(t, P).diretti));
+      const vicino = (a, b) => Math.abs(a - b) <= Math.max(1, 0.06 * b);
+      for (const x of candK) {
+        if (diretti.some(d => vicino(d, x.v * P / 100))) x.costo -= 0.6;
+        if (diretti.some(d => vicino(x.v, d * P / 100))) x.costo += 0.8;
+      }
+      candK.sort((a, b) => a.costo - b.costo);
     }
     if (cand.sale && cand.sale[0].v <= 20) ris.sale = Math.round(cand.sale[0].v * 100) / 100;
 
     // la combinazione che torna con le calorie
     const campi = ['p', 'c', 'g', 'fib'];
     const opz = campi.map(c => cand[c] && cand[c].length ? cand[c] : [null]);
-    const kOpz = candK.length ? candK.filter(x => x.v > 0 && x.v <= 900).sort((x, y) => x.costo - y.costo).slice(0, 6) : [];
+    const kOpz = candK.filter(x => x.v > 0 && x.v <= 900).slice(0, 8);
     let migliore = null;
     const giro = (i, scelti) => {
       if (i < campi.length) { for (const o of opz[i]) giro(i + 1, scelti.concat([o])); return; }
@@ -149,7 +433,7 @@
       let costo = scelti.reduce((s, x) => s + (x ? x.costo : 0), 0);
       const pieni = p && c && g;
       const macro = pieni ? 4 * p.v + 4 * c.v + 9 * g.v + 2 * (f ? f.v : 0) : null;
-      let k = null;
+      let k = null, kCosto;
       if (kOpz.length) {
         let mk = null;
         for (const ko of kOpz) {
@@ -157,9 +441,9 @@
           const ck = ko.costo + err * 12;
           if (!mk || ck < mk.ck) mk = { ck, v: ko.v };
         }
-        costo += mk.ck; k = mk.v; scelti.kCosto = mk.ck;
+        costo += mk.ck; k = mk.v; kCosto = mk.ck;
       } else costo += 2;
-      if (!migliore || costo < migliore.costo) migliore = { costo, p, c, g, f, k, macro, kCosto: scelti.kCosto };
+      if (!migliore || costo < migliore.costo) migliore = { costo, p, c, g, f, k, macro, kCosto };
     };
     giro(0, []);
     const r1 = x => Math.round(x * 10) / 10;
@@ -171,6 +455,7 @@
       if (migliore.k !== null) ris.k = Math.round(migliore.k);
     }
     ris.trovati = ['k', 'p', 'c', 'g'].filter(x => ris[x] !== null).length;
+    if (migliore) ris.costi = { k: migliore.kCosto, p: migliore.p && migliore.p.costo, c: migliore.c && migliore.c.costo, g: migliore.g && migliore.g.costo, fib: migliore.f && migliore.f.costo };
     // quello che manca si ricava, e si segna
     const fib = ris.fib || 0;
     if (ris.k === null && ris.p !== null && ris.c !== null && ris.g !== null) { ris.k = Math.round(4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * fib); ris.ricavati.push('k'); }
@@ -184,19 +469,43 @@
       const p = (ris.k - 4 * ris.c - 9 * ris.g - 2 * fib) / 4;
       if (p >= 0 && p <= 100) { ris.p = r1(p); ris.ricavati.push('p'); }
     }
+    // (11/12/2026) il conto fine: dalle calorie e dagli altri valori, quanto dovrebbe valere ognuno. Le proteine pesano
+    // poco (4 kcal al grammo): «7,8» letto «2,8» in tutte le letture passava il controllo delle calorie. Un valore che si
+    // scosta di più di 1,2 g (o del 12%) da quello ricavato va in giallo, se la colonna della porzione non l'ha confermato.
+    // Senza la fibra letta, fino a 16 kcal in più si danno alla fibra che non si vede.
+    if (migliore && ris.k !== null && ris.p !== null && ris.c !== null && ris.g !== null && !ris.ricavati.length) {
+      let R = ris.k - (4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * (ris.fib || 0));
+      if (ris.fib === null && R > 0) R = Math.max(0, R - 16);
+      ris.residuo = Math.round(R * 10) / 10;
+      const fuori = { p: Math.abs(R) / 4 > Math.max(1.2, 0.12 * ris.p), c: Math.abs(R) / 4 > Math.max(3, 0.06 * ris.c), g: Math.abs(R) / 9 > Math.max(1.5, 0.08 * ris.g) };
+      for (const x of ['p', 'c', 'g']) if (fuori[x] && !(migliore[x] && migliore[x].conf) && !ris.incerti.includes(x)) ris.incerti.push(x);
+    }
+    // (11/12) la colonna della porzione, letta bene, smentisce il valore in ogni lettura: «Proteine | 309 | 250]» con
+    // 28 g, tre letture uguali davano 30 g di proteine sicuri, e coi conti per porzione (141 kcal) tornava tutto
+    let smentiti = 0;
+    if (migliore) for (const x of ['p', 'c', 'g', 'f']) {
+      const m = migliore[x];
+      if (m && m.smentito && !m.conf) { smentiti++; const nome = x === 'f' ? 'fib' : x; if (!ris.incerti.includes(nome)) ris.incerti.push(nome); }
+    }
+    // (11/12) l'accordo fra le letture aiuta a scegliere ma da solo non rende sicuro un numero che in ogni lettura era
+    // un'ipotesi: i ritagli della stessa foto sbagliano allo stesso modo («309» → 30 g di proteine in tre letture, su WebKit)
+    // (soglia 0,85: una «g» letta 9 più la porzione che non conferma fa 0,9 e resta gialla anche se tre letture concordano;
+    // più in basso andavano in giallo una decina di valori giusti sulle 40 etichette di prova)
+    const dubbio = (m, soglia) => m.costo > soglia || (!m.conf && m.solo !== undefined && m.solo > Math.max(soglia, 0.85));
     // da controllare: i campi letti con un'ipotesi, o i conti che non tornano
     for (const x of ['k', 'p', 'c', 'g', 'fib']) {
       if (ris[x] === null) ris.incerti.push(x);
-      else if (migliore && x !== 'k' && migliore[x === 'fib' ? 'f' : x] && migliore[x === 'fib' ? 'f' : x].costo > 0.5) ris.incerti.push(x);
+      else if (migliore && x !== 'k' && migliore[x === 'fib' ? 'f' : x] && dubbio(migliore[x === 'fib' ? 'f' : x], 0.5)) ris.incerti.push(x);
     }
     // i conti tornano davvero solo se le calorie sono lette (non ricavate) e nessun numero è un'ipotesi pesante: un
     // testo sporco può dare numeri sbagliati che tornano fra loro per caso
     const sicuri = migliore && !ris.ricavati.length && migliore.kCosto !== undefined && migliore.kCosto <= 0.9 &&
-      ['p', 'c', 'g', 'f'].every(x => !migliore[x] || migliore[x].costo <= 0.6);
-    ris.torna = controlla(ris) && !!sicuri;
+      ['p', 'c', 'g', 'f'].every(x => !migliore[x] || !dubbio(migliore[x], 0.6));
+    ris.torna = controlla(ris) && !!sicuri && smentiti === 0;
     // calorie ricavate da numeri incerti: meglio il campo vuoto che un numero sbagliato che sembra letto
     if (!ris.torna && ris.ricavati.includes('k')) { ris.k = null; ris.ricavati = ris.ricavati.filter(x => x !== 'k'); }
     if (!ris.torna) for (const x of ['k', 'p', 'c', 'g']) if (!ris.incerti.includes(x)) ris.incerti.push(x);
+    ris.incerti = [...new Set(ris.incerti)];
     return ris;
   }
 
@@ -207,11 +516,16 @@
     return Math.abs(macro - v.k) <= Math.max(20, 0.12 * v.k);
   }
 
+  // le parole che dicono «qui c'è la tabella»
+  // (non «carbonato» né «zucchero» degli ingredienti: tiravano il ritaglio fuori dalla tabella)
+  const CHIAVE = /^(energ|nergia|valore|grass[ie]|[gcq]ras[sg]|ca[rt]b[o0]i|[gc]atb[o0]|b[o0]idr|protei|prot[eé]in|fibr[ea]|dichiaraz|ichiaraz|informaz|nutriz|utriz|kcal)/;
+  function paroleChiave(parole) { return (parole || []).filter(w => CHIAVE.test(piatto(w.t).replace(/^[^a-z]+/, ''))); }
+
   // dove sta la tabella nella foto: le parole della prima lettura (con il riquadro) → il ritaglio da rileggere
   function riquadroTabella(parole, larg, alt) {
-    const chiave = parole.filter(w => /^(energ|valore|grass|ca[rt]bo|protei|prot[eé]|fibr|dichiaraz|informaz|nutriz)/.test(piatto(w.t)));
+    const chiave = paroleChiave(parole);
     if (chiave.length < 2) return null;
-    // la parola più in alto fra quelle che hanno altre parole chiave sotto, entro 12 righe
+    // la parola più in alto fra quelle che hanno altre parole chiave sotto, entro 14 righe
     chiave.sort((a, b) => a.y0 - b.y0);
     let best = null;
     for (const w of chiave) {
@@ -220,16 +534,48 @@
       if (!best || vicine.length > best.vicine.length) best = { w, h, vicine };
     }
     const xs = best.vicine.map(x => x.x0), ys = best.vicine.map(x => x.y1);
-    const h = best.h;
-    const x0 = Math.max(0, Math.min(...xs) - h * 2);
-    const y0 = Math.max(0, best.w.y0 - h * 3);
+    const hs = best.vicine.map(x => x.y1 - x.y0).sort((a, b) => a - b);
+    const h = Math.max(8, hs[hs.length >> 1]);
+    const x0 = Math.max(0, Math.min(...xs) - h * 3);
+    // sopra la prima parola trovata ci può essere ancora la riga dell'energia o il titolo (11/12: la Vitalis partiva dai
+    // grassi e perdeva le calorie): si sale di 6 righe
+    const y0 = Math.max(0, Math.min(...best.vicine.map(x => x.y0)) - h * 6);
     // la tabella ha una decina di righe: anche se la prima lettura ne ha trovate solo le prime (05/12: si fermava ai
-    // carboidrati, fuori proteine e sale) il ritaglio arriva almeno a 22 righe dalla prima parola
-    const y1 = Math.min(alt, Math.max(Math.max(...ys) + h * 8, best.w.y0 + h * 22));
-    return { x: x0, y: y0, w: larg - x0, h: y1 - y0 };
+    // carboidrati, fuori proteine e sale) il ritaglio arriva almeno a 16 righe dalla prima parola
+    // (11/12: 16 righe e 6 dopo l'ultima parola trovata; con 22 e 8 la bottiglia del tè si portava dietro tappo e loghi)
+    const y1 = Math.min(alt, Math.max(Math.max(...ys) + h * 6, best.w.y0 + h * 16));
+    // a destra: fino all'ultima colonna di numeri della tabella («25g», «591 kJ», «7,0»), non fino al bordo della foto
+    // (11/12: i Baiocchi si portavano dietro icone e codice a barre, una lettura lenta e sporca)
+    const xMaxChiave = Math.max(...best.vicine.map(x => x.x1));
+    const numeri = (parole || []).filter(x => x.y0 >= y0 && x.y1 <= y1 && x.x0 > x0 && /\d/.test(x.t) && /\d\s*(g|kj|kcal)\b|\d[.,]\d|^(kj|kcal)$/i.test(piatto(x.t)));
+    let x1 = larg;
+    if (numeri.length >= 3) x1 = Math.min(larg, Math.max(xMaxChiave + h * 12, Math.max(...numeri.map(x => x.x1)) + h * 4));
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
   }
 
-  const E = { leggiTabella, controlla, riquadroTabella, letture, gettoni };
+  // le righe della tabella da rileggere una per una (11/12/2026): dalle parole di tutte le letture dentro il ritaglio,
+  // per ogni campo l'altezza mediana della sua parola; per l'energia due righe (kJ e kcal, la seconda dalla parola «kcal»
+  // se c'è, se no subito sotto). Coordinate della foto.
+  function righeTabella(parole, riq) {
+    const dentro = (parole || []).filter(w => w && w.t && w.x0 >= riq.x - 2 && w.y0 >= riq.y - 2 && w.y1 <= riq.y + riq.h + 2 && w.x1 <= riq.x + riq.w + 2);
+    const med = a => { const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
+    const out = [];
+    const prova = [['energia', p => RIGA_ENERGIA(p)], ...CAMPI.filter(([c]) => c !== 'sale').map(([c, f]) => [c, f])];
+    for (const [campo, f] of prova) {
+      const ws = dentro.filter(w => { const p = piatto(w.t).replace(/[^a-z]/g, ''); return p.length >= 4 && f(p); });
+      if (!ws.length) continue;
+      const y0 = med(ws.map(w => w.y0)), y1 = med(ws.map(w => w.y1)), x0 = med(ws.map(w => w.x0)), h = Math.max(6, y1 - y0);
+      out.push({ campo, x0: Math.max(riq.x, x0 - h * 0.6), y0: y0 - h * 0.45, y1: y1 + h * 0.45, h });
+      if (campo === 'energia') {
+        const kc = dentro.filter(w => /kcal|kca1|keal/i.test(w.t) && w.y0 > y0 + h * 0.5 && w.y0 < y1 + h * 2.5);
+        const ky0 = kc.length ? med(kc.map(w => w.y0)) : y1 + h * 0.15, ky1 = kc.length ? med(kc.map(w => w.y1)) : y1 + h * 1.15;
+        out.push({ campo: 'kcal', x0: Math.max(riq.x, x0 - h * 0.6), y0: ky0 - h * 0.45, y1: ky1 + h * 0.45, h });
+      }
+    }
+    return out;
+  }
+
+  const E = { leggiTabella, righeTabella, controlla, riquadroTabella, paroleChiave, righeDaParole, letture, gettoni, pulisci, candidatiDi };
   if (typeof module !== 'undefined' && module.exports) module.exports = E;
   radice.Etichetta = E;
 })(typeof self !== 'undefined' ? self : this);

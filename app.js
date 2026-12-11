@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.10-2313';
-  const NOVITA = 'Il tè verde Matcha San Benedetto fra i tuoi alimenti, e i due bicchieri di oggi nel pranzo';
+  const VERSIONE = '2026.12.11-1207';
+  const NOVITA = 'Lettore delle etichette rifatto: legge la foto più volte, capisce la g letta come 9, il testo chiaro su fondo scuro e le due colonne; i numeri non sicuri restano in giallo. Il müesli Vitalis fra i tuoi alimenti e i 300 g di stanotte.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -198,6 +198,36 @@
       f: 'etichetta della bottiglia (per 100 ml)', mio: true, u: { bicchiere: 200, bottiglia: 1500, porzione: 250 } };
     if (!(stato.cibiMiei || []).some(c => c.id === id)) stato.cibiMiei = (stato.cibiMiei || []).concat(mio);
     stato.teMatchaProdotto1012 = true;
+    scrivi(); ricaricaInterprete();
+  })();
+  // 11/12/2026, sua richiesta con le foto della scatola: la foto della confezione aveva letto la Vitalis sbagliata
+  // (proteine 32, carboidrati 6, confezione 100). Cameo Vitalis Il Müesli Croccante Miele e Mandorle, scatola da 310 g.
+  // Valori dell'etichetta per 100 g: 475 kcal (1991 kJ), 11 proteine, 58 carboidrati (19 zuccheri), 21 grassi, 7,4 fibra;
+  // porzione 30 g. Come il pesto: «müesli croccante» senza la marca resta la granola generica. Se l'aveva già salvata
+  // dalla foto coi numeri sbagliati, quel prodotto prende i valori giusti (e le voci che lo usano si rifanno, più sotto).
+  const VITALIS = 'mio_vitalis_miele_mandorle';
+  const eVitalis = c => c && (c.id === VITALIS || /vitalis|m[uü]e?sli croccante miele/i.test(c.n || '') || (c.mio && Math.round(c.k) === 475 && c.p === 32 && c.c === 6));
+  (function vitalis() {
+    if (stato.vitalis1112) return;
+    const modi = new Set(['muesli croccante miele e mandorle', 'muesli croccante al miele e mandorle', 'muesli croccante miele mandorle']);
+    for (const n of ['vitalis', 'muesli vitalis', 'muesli croccante vitalis', 'vitalis muesli', 'vitalis muesli croccante', 'vitalis croccante',
+      'cereali vitalis', 'cereali croccanti vitalis', 'vitalis miele e mandorle', 'vitalis al miele e mandorle', 'muesli vitalis miele e mandorle',
+      'muesli croccante vitalis miele e mandorle', 'vitalis cameo', 'cameo vitalis', 'muesli cameo', 'muesli croccante cameo', 'musli vitalis',
+      'musli croccante vitalis', 'vitalis musli', 'vitali', 'vitalys']) {
+      modi.add(n);
+      if (!/cameo/.test(n)) modi.add(n + ' cameo');
+    }
+    const mio = { id: VITALIS, n: 'Müesli croccante miele e mandorle Vitalis (Cameo)', cat: 'miei', k: 475, p: 11, c: 58, g: 21, fib: 7.4, d: 30,
+      s: [...modi], f: 'etichetta della scatola', mio: true, u: { porzione: 30, scatola: 310, confezione: 310, pacco: 310, pacchetto: 310, ciotola: 45 } };
+    const miei = stato.cibiMiei || [];
+    const sbagliati = miei.filter(c => c.id !== VITALIS && eVitalis(c));
+    for (const c of sbagliati) {
+      Object.assign(c, { k: 475, p: 11, c: 58, g: 21, fib: 7.4 });
+      c.s = [...new Set((c.s || []).concat(mio.s))];
+      c.u = Object.assign({}, mio.u, c.u);
+    }
+    if (!sbagliati.length && !miei.some(c => c.id === VITALIS)) stato.cibiMiei = miei.concat(mio);
+    stato.vitalis1112 = true;
     scrivi(); ricaricaInterprete();
   })();
 
@@ -930,6 +960,25 @@
       if (!gia && x) stato.voci.push(vocePronta(x, 0, nuovoId(), giorno, new Date(2026, 11, 10, 13, 43).getTime(), 'pranzo', testo));
     } catch (e) { /* se qualcosa non va, la frase la può dire lui */ }
     stato.teMatcha1012 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
+  // 11/12/2026 alle 00:15, sua richiesta: «aggiungi che ho mangiato 300 grammi di questi qua, salva tu». Fino alle 4 è
+  // ancora il 10/12: nello spuntino di mezzanotte del 10/12. Le voci che usano già la Vitalis (salvata dalla foto coi
+  // numeri sbagliati) si rifanno coi valori giusti; se lui ha già segnato la Vitalis il 10 o l'11/12, non si aggiunge niente.
+  (function vitalis300() {
+    if (stato.vitalis300 || !stato.voci.length) { stato.vitalis300 = true; return; }
+    try {
+      const idsVitalis = new Set((stato.cibiMiei || []).filter(eVitalis).map(c => c.id));
+      for (const v of stato.voci) if (idsVitalis.has(v.cibo) && v.g > 0) {
+        const c = A.cibo(v.cibo);
+        if (c) { const r = A.misura(c, v.g, 'g', 1, ''); Object.assign(v, { k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib, nome: c.n }); }
+      }
+      const gia = stato.voci.some(v => (v.d === '2026-12-10' || v.d === '2026-12-11') && (idsVitalis.has(v.cibo) || /vitalis/i.test((v.testo || '') + ' ' + (v.pezzo || ''))));
+      const testo = '300 grammi di müesli croccante Vitalis miele e mandorle';
+      const x = A.analizza(testo).voci.find(v => idsVitalis.has(v.cibo) && v.g > 0);
+      if (!gia && x) stato.voci.push(vocePronta(x, 0, nuovoId(), '2026-12-10', new Date(2026, 11, 11, 0, 15).getTime(), 'mezzanotte', testo));
+    } catch (e) { /* se qualcosa non va, la frase la può dire lui */ }
+    stato.vitalis300 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
   function cartaAggiorna(box, salta) {
@@ -1894,16 +1943,21 @@
     })().catch(e => { lettoreTesto = null; throw new Error(navigator.onLine === false ? 'la prima volta serve la rete (8 MB, poi resta sul telefono)' : 'il lettore non si scarica, riprova'); });
     return lettoreTesto;
   }
-  // la foto su una tela, al massimo `lato` pixel sul lato lungo, in grigi con il contrasto tirato
-  async function telaDa(sorgente, lato, ritaglio) {
+  // la foto su una tela, al massimo `lato` pixel sul lato lungo, in grigi con il contrasto tirato. Dall'11/12/2026 anche:
+  // `come.locale` = contrasto locale (la luce non è uguale su tutta la foto: riflessi, bottiglie curve; la finestra è il
+  // lato corto diviso per questo numero) e `come.inverti` = colori invertiti (testo chiaro su fondo scuro, come la
+  // Vitalis: Tesseract legge bene solo il testo scuro su chiaro). `tela.scuro` dice se il fondo è scuro.
+  async function telaDa(sorgente, lato, ritaglio, come) {
+    come = come || {};
     const r = ritaglio || { x: 0, y: 0, w: sorgente.width, h: sorgente.height };
-    const f = Math.min(lato / Math.max(r.w, r.h), ritaglio ? 3 : 1);
+    const f = Math.min(lato / Math.max(r.w, r.h), ritaglio ? 3 : 1.6);
     const tela = document.createElement('canvas');
     tela.width = Math.max(1, Math.round(r.w * f)); tela.height = Math.max(1, Math.round(r.h * f));
     const cx = tela.getContext('2d', { willReadFrequently: true });
     cx.imageSmoothingQuality = 'high';
     cx.drawImage(sorgente, r.x, r.y, r.w, r.h, 0, 0, tela.width, tela.height);
-    const im = cx.getImageData(0, 0, tela.width, tela.height), d = im.data;
+    const W = tela.width, H = tela.height;
+    const im = cx.getImageData(0, 0, W, H), d = im.data;
     const isto = new Uint32Array(256);
     for (let i = 0; i < d.length; i += 4) { const y = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000 | 0; d[i] = y; isto[y]++; }
     const n = d.length / 4;
@@ -1912,40 +1966,112 @@
     s = 0;
     for (; hi > 0 && (s += isto[hi]) < n * 0.02; hi--);
     const k = hi > lo ? 255 / (hi - lo) : 1;
-    for (let i = 0; i < d.length; i += 4) { const y = Math.max(0, Math.min(255, (d[i] - lo) * k)); d[i] = d[i + 1] = d[i + 2] = y; }
+    const g = new Float32Array(n);
+    const isto2 = new Uint32Array(256);
+    for (let i = 0; i < n; i++) { const y = Math.max(0, Math.min(255, (d[i * 4] - lo) * k)); g[i] = y; isto2[y | 0]++; }
+    // il fondo: la mediana (il testo è sempre la parte più piccola)
+    let med = 0; s = 0;
+    for (; med < 255 && (s += isto2[med]) < n / 2; med++);
+    tela.scuro = med < 110;
+    if (come.locale) {
+      // (y - media) / deviazione su una finestra, con le immagini integrali
+      const R = Math.max(8, Math.round(Math.min(W, H) / come.locale)), W1 = W + 1;
+      const I = new Float64Array(W1 * (H + 1)), I2 = new Float64Array(W1 * (H + 1));
+      for (let y = 0; y < H; y++) { let r1 = 0, r2 = 0; for (let x = 0; x < W; x++) { const v = g[y * W + x]; r1 += v; r2 += v * v; I[(y + 1) * W1 + x + 1] = I[y * W1 + x + 1] + r1; I2[(y + 1) * W1 + x + 1] = I2[y * W1 + x + 1] + r2; } }
+      const S = (A, x0, y0, x1, y1) => A[y1 * W1 + x1] - A[y0 * W1 + x1] - A[y1 * W1 + x0] + A[y0 * W1 + x0];
+      const out = new Float32Array(n);
+      for (let y = 0; y < H; y++) {
+        const y0 = Math.max(0, y - R), y1 = Math.min(H, y + R);
+        for (let x = 0; x < W; x++) {
+          const x0 = Math.max(0, x - R), x1 = Math.min(W, x + R), nn = (x1 - x0) * (y1 - y0);
+          const m = S(I, x0, y0, x1, y1) / nn, sd = Math.sqrt(Math.max(0, S(I2, x0, y0, x1, y1) / nn - m * m));
+          out[y * W + x] = Math.max(0, Math.min(255, 160 + 70 * (g[y * W + x] - m) / (sd + 12)));
+        }
+      }
+      g.set(out);
+    }
+    for (let i = 0; i < n; i++) { const y = come.inverti ? 255 - g[i] : g[i]; d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = y; }
     cx.putImageData(im, 0, 0);
     return tela;
   }
+  // 11/12/2026, sua critica sulla Vitalis (proteine 32 invece di 11, carboidrati 6 invece di 58, confezione 100 invece
+  // di 310 g) e la bottiglia del tè Matcha mai letta: una lettura sola non basta. Ora più letture della stessa foto, e
+  // etichetta.js le mette insieme (un numero su cui concordano vale di più):
+  //   1. la foto intera, per trovare la tabella (e il peso della confezione, che spesso è fuori dalla tabella);
+  //   1b. se le parole della tabella trovate sono poche: la foto più grande col contrasto locale (riflessi, bottiglie),
+  //       e se ancora non basta coi colori invertiti (tabelle bianche su fondo nero), poi le due cose insieme;
+  //   2. il ritaglio della tabella ingrandito: prima com'è (o invertito, se il fondo è scuro), poi col contrasto locale,
+  //      poi nell'altro verso, poi a parole sparse;
+  //   3. se ancora non torna, ogni riga della tabella da sola.
+  //   Ci si ferma appena i conti tornano senza numeri incerti.
   async function leggiTabellaDaFoto(file) {
     const foto = await createImageBitmap(file);
     const w = await lettoreEtichette();
-    // 1: la foto intera, piccola, per trovare la tabella
     progressoTesto = null;
+    const letture = [];
+    const leggi = async (tela, psm, f, dx, dy) => {
+      await w.setParameters({ tessedit_pageseg_mode: String(psm) });
+      const r = await w.recognize(tela, {}, { text: true, blocks: true });
+      const parole = [];
+      let l = 0;
+      for (const b of r.data.blocks || []) for (const p of b.paragraphs || []) for (const li of p.lines || []) {
+        for (const x of li.words || []) parole.push({ t: x.text, l, x0: x.bbox.x0 * f + dx, y0: x.bbox.y0 * f + dy, x1: x.bbox.x1 * f + dx, y1: x.bbox.y1 * f + dy });
+        l++;
+      }
+      const lettura = { testo: r.data.text || '', parole };
+      letture.push(lettura);
+      if (window.__provaEtichette) (window.__teleEtichetta = window.__teleEtichetta || []).push({ psm, png: tela.toDataURL('image/jpeg', 0.8) });   // per il banco di prova
+      return lettura;
+    };
+    const finita = () => { const d = E.leggiTabella(letture); return d.torna && !d.incerti.length; };
+    const passo = (n, tot) => mostraToast('Leggo la tabella… ' + n + '/' + tot, null, null, 60000);
+    passo(1, 3);
     const t1 = await telaDa(foto, 1600);
-    await w.setParameters({ tessedit_pageseg_mode: '3' });
-    const r1 = await w.recognize(t1, {}, { text: true, blocks: true });
-    const f1 = foto.width / t1.width;
-    const parole = [];
-    for (const b of r1.data.blocks || []) for (const p of b.paragraphs || []) for (const l of p.lines || []) for (const x of l.words || [])
-      parole.push({ t: x.text, x0: x.bbox.x0 * f1, y0: x.bbox.y0 * f1, x1: x.bbox.x1 * f1, y1: x.bbox.y1 * f1 });
-    let testo = r1.data.text || '', tela = t1;
-    // 2: la tabella ingrandita (le righe alte circa 40 pixel)
-    const riq = E.riquadroTabella(parole, foto.width, foto.height);
-    if (riq) {
-      const h = Math.max(8, ...parole.filter(x => /^(energ|grass|protei|ca[rt]bo)/i.test(x.t)).map(x => x.y1 - x.y0));
-      const lato = Math.max(riq.w, riq.h) * Math.min(3, Math.max(1, 40 / h));
-      tela = await telaDa(foto, Math.min(3200, lato), riq);
-      await w.setParameters({ tessedit_pageseg_mode: '6' });
-      const r2 = await w.recognize(tela);
-      window.__testoEtichetta = [testo, r2.data.text || ''];   // per il banco di prova
-      const l2 = E.leggiTabella(r2.data.text || ''), l1 = E.leggiTabella(testo);
-      // vince la lettura con più numeri sicuri; nome e peso della confezione dove ci sono
-      const migliore = (l2.torna ? 2 : 0) + l2.trovati >= (l1.torna ? 2 : 0) + l1.trovati ? l2 : l1;
-      const altra = migliore === l2 ? l1 : l2;
-      for (const k of ['nome', 'netto', 'porzione']) if (!migliore[k] && altra[k]) migliore[k] = altra[k];
-      return { dati: migliore, tela };
+    const l1 = await leggi(t1, 3, foto.width / t1.width, 0, 0);
+    let parole = l1.parole.slice();
+    for (const come of [{ locale: 40 }, { inverti: true }, { locale: 40, inverti: true }]) {
+      if (E.paroleChiave(parole).length >= 4) break;
+      const t = await telaDa(foto, 2400, null, come);
+      parole = parole.concat((await leggi(t, 3, foto.width / t.width, 0, 0)).parole);
     }
-    return { dati: E.leggiTabella(testo), tela };
+    let tela = t1;
+    const riq = E.riquadroTabella(parole, foto.width, foto.height);
+    if (window.__provaEtichette) window.__riquadroEtichetta = { riq, foto: [foto.width, foto.height], chiave: E.paroleChiave(parole).map(x => x.t) };
+    if (riq) {
+      const chiave = E.paroleChiave(parole).map(x => x.y1 - x.y0).sort((a, b) => a - b);
+      const h = Math.max(8, chiave[chiave.length >> 1] || 8);
+      // righe alte circa 34 pixel, e al massimo 5 milioni di pixel (sul telefono ogni lettura costa secondi)
+      const lato = Math.min(3200, Math.max(riq.w, riq.h) * Math.min(3, Math.max(1, 34 / h)), Math.max(riq.w, riq.h) * Math.sqrt(5e6 / (riq.w * riq.h)));
+      const base = await telaDa(foto, lato, riq);
+      tela = base;
+      // (psm 6 = un blocco di testo; psm 11 = parole sparse, che trova i numeri anche quando il blocco si confonde)
+      const prove = [{ inverti: base.scuro }, { locale: 20, inverti: base.scuro }, { inverti: !base.scuro }, { locale: 20, inverti: base.scuro, psm: 11 }];
+      for (let i = 0; i < prove.length; i++) {
+        passo(i + 2, prove.length + 1);
+        const t = !prove[i].inverti && !prove[i].locale ? base : await telaDa(foto, lato, riq, prove[i]);
+        await leggi(t, prove[i].psm || 6, riq.w / t.width, riq.x, riq.y);
+        if (finita()) break;
+      }
+      // 3. se i conti ancora non tornano, riga per riga: ogni riga della tabella ritagliata da sola e letta come una riga
+      // (Tesseract sbaglia molto meno una riga sola che una tabella con bordi e colonne). Le righe diventano una lettura.
+      if (!finita()) {
+        const righe = E.righeTabella(letture.flatMap(x => x.parole), riq);
+        const testi = [];
+        for (const r of righe) {
+          const rit = { x: r.x0, y: Math.max(0, r.y0), w: riq.x + riq.w - r.x0, h: Math.min(foto.height, r.y1) - Math.max(0, r.y0) };
+          if (rit.w < 10 || rit.h < 4) continue;
+          const t = await telaDa(foto, Math.max(rit.w, rit.h) * Math.min(3, 44 / r.h), rit, { inverti: base.scuro });
+          await w.setParameters({ tessedit_pageseg_mode: '7' });
+          const res = await w.recognize(t);
+          testi.push(String(res.data.text || '').replace(/\s*\n\s*/g, ' ').trim());
+          if (window.__provaEtichette) (window.__teleEtichetta = window.__teleEtichetta || []).push({ psm: 7, png: t.toDataURL('image/jpeg', 0.8) });
+        }
+        if (testi.length) letture.push({ testo: testi.join('\n'), parole: [] });
+      }
+    }
+    window.__testoEtichetta = letture.map(x => x.testo);   // per il banco di prova
+    window.__paroleEtichetta = letture.map(x => x.parole);
+    return { dati: E.leggiTabella(letture), tela };
   }
   async function leggiFotoConfezione(file) {
     mostraToast('Guardo la foto…', null, null, 60000);
