@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.12-0058';
-  const NOVITA = 'Macro e grammi nei pasti';
+  const VERSIONE = '2026.12.12-0151';
+  const NOVITA = 'Menù: tocchi più precisi';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   const A = self.Analizza;
@@ -1202,7 +1202,8 @@
     }
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(adattaTestate);
-  window.addEventListener('resize', adattaTestate);
+  let larghezzaTestate = window.innerWidth;
+  window.addEventListener('resize', () => { if (window.innerWidth === larghezzaTestate || foglioAperto()) return; larghezzaTestate = window.innerWidth; adattaTestate(); });
 
   function cancellaPasto(p, qui) {
     const nome = NOMI_PASTI[p].toLowerCase();
@@ -3124,6 +3125,8 @@
   // ================================================================ foglio dal basso
   let alChiudereFoglio = null;
   function apriFoglio(titolo, costruisci, alChiudere) {
+    // 12/12/2026: su iOS, con la tastiera appena chiusa i tocchi nel foglio finivano sulla riga sotto: prima si toglie il focus
+    try { if (document.activeElement && document.activeElement !== document.body && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
     const corpo = $('foglioCorpo');
     $('foglio').scrollTop = 0;
     corpo.textContent = '';
@@ -3146,6 +3149,19 @@
   const foglioAperto = () => !$('foglio').hidden;
   $('velo').addEventListener('click', chiudiFoglio);
   document.addEventListener('keydown', e => { if (e.key === 'Escape') chiudiFoglio(); });
+  // 12/12/2026: il 12/12 sul telefono premere «Cerca aggiornamenti» apriva la riga sotto («Da dove vengono i numeri»): iOS sbagliava
+  // il bersaglio del tocco. Dentro il foglio il clic va al pulsante che occupa DAVVERO il punto toccato.
+  $('foglio').addEventListener('click', e => {
+    if (!e.detail || !e.target.closest) return;
+    const dentro = (r, x, y) => x >= r.left - 1 && x <= r.right + 1 && y >= r.top - 1 && y <= r.bottom + 1;
+    const x = e.clientX, y = e.clientY;
+    const mio = e.target.closest('button, a, input, select, label');
+    if (mio && dentro(mio.getBoundingClientRect(), x, y)) return;
+    const giusto = [...$('foglio').querySelectorAll('button:not([disabled]), a[href]')].find(b => dentro(b.getBoundingClientRect(), x, y));
+    if (!giusto || giusto === mio) return;
+    e.stopPropagation(); e.preventDefault();
+    giusto.click();
+  }, true);
   // trascinarlo in giù lo chiude, come i fogli dell'iPhone (solo se è già in cima)
   (function trascina() {
     const f = $('foglio');
