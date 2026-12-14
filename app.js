@@ -6,10 +6,23 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.12-0151';
-  const NOVITA = 'Menù: tocchi più precisi';
+  const VERSIONE = '2026.12.14-2327';
+  const NOVITA = 'L’app non si blocca più all’apertura. Aggiunti i pasti del 13 e 14 dicembre';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
+  // 14/12/2026: avvio protetto. Se l'app si è chiusa da sola due volte di fila prima di arrivare a 10 secondi (Safari che la
+  // uccide, come dal 12 al 14/12), la volta dopo parte senza le cose pesanti o rischiose: niente rimisura delle testate dei
+  // pasti (macro sempre sulla seconda riga) e niente Whisper caricato in anticipo. Basta un avvio riuscito e torna normale.
+  const CHIAVE_AVVIO = CHIAVE + '.avvio';
+  let avvioProtetto = false;
+  try {
+    const n = +(localStorage.getItem(CHIAVE_AVVIO) || 0);
+    avvioProtetto = n >= 2;
+    localStorage.setItem(CHIAVE_AVVIO, String(n + 1));
+  } catch (e) { /* senza memoria: avvio normale */ }
+  const avvioRiuscito = () => { try { localStorage.removeItem(CHIAVE_AVVIO); } catch (e) {} };
+  setTimeout(avvioRiuscito, 10000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) avvioRiuscito(); });
   const A = self.Analizza;
   const E = self.Etichetta;   // la tabella nutrizionale letta da una foto (05/12/2026)
   const V = self.Voce;
@@ -1007,6 +1020,31 @@
     stato.vitalis300 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
+  // 14/12/2026 sera, sua richiesta: dal 12 al 14/12 l'app non si apriva (vedi adattaTestate) e mi ha mandato i pasti da
+  // aggiungere. Una volta sola, riga per riga come li ha scritti lui (letti insieme, «zuppa di legumi e verdure miste» si
+  // mangiava le verdure). Un pasto in cui c'è già qualcosa (salvato da lui) si salta; se lo toglie, non torna.
+  (function pasti1314() {
+    if (stato.pasti1314 || !stato.voci.length) { stato.pasti1314 = true; return; }
+    const PASTI_DA_AGGIUNGERE = [
+      ['2026-12-13', 'cena', [2026, 11, 13, 20, 30], ['400 grammi di minestra con pastina, patate, cipolla, carota, aglio e fagioli']],
+      ['2026-12-14', 'pranzo', [2026, 11, 14, 13, 0], ['270 grammi di lonza di maiale', '180 grammi di pasta al sugo', 'verdure miste con condimento']],
+      ['2026-12-14', 'cena', [2026, 11, 14, 20, 30], ['260 grammi di bistecca di tonno', 'piatto abbondante di zuppa di legumi', 'verdure miste con condimento']],
+      ['2026-12-14', 'mezzanotte', [2026, 11, 14, 23, 30], ['30 grammi di latte d\'avena']]
+    ];
+    for (const [giorno, pasto, ora, righe] of PASTI_DA_AGGIUNGERE) {
+      try {
+        if (stato.voci.some(v => v.d === giorno && v.pasto === pasto && !v.fisso)) continue;
+        const t0 = new Date(...ora).getTime();
+        righe.forEach((testo, r) => {
+          const buone = A.analizza(testo).voci.filter(v => !v.sconosciuto && v.g > 0);
+          const gid = nuovoId();
+          buone.forEach((x, i) => stato.voci.push(vocePronta(x, i, gid, giorno, t0 + r * 60000, pasto, testo)));
+        });
+      } catch (e) { /* se qualcosa non va, il pasto lo può dire lui */ }
+    }
+    stato.pasti1314 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
@@ -1195,15 +1233,25 @@
   // 12/12/2026: sul telefono vero i caratteri sono più larghi e grammi e kcal si sovrapponevano. Se nome + macro + kcal + cestino
   // non stanno su una riga, le macro scendono su una seconda riga sotto il nome (mai sovrapposte). Si rimisura quando
   // arrivano i font, si torna su «Oggi» o si gira lo schermo.
+  // 14/12/2026: QUESTA rimisura bloccava l'app sull'iPhone («Si è verificato ripetutamente un errore», dal 12 al 14/12).
+  // Tolto «due» per misurare, la riga dello spuntino di mezzanotte allargava la pagina (588 px su 375); iOS allora allarga lo
+  // schermo e manda «resize», che rimisurava, rimetteva «due», la pagina tornava stretta, altro «resize»… all'infinito.
+  // Ora: la testata non può più allargare la pagina (overflow nascosto in stile.css), si rimisura solo quando si gira il
+  // telefono (non a ogni «resize») e mai più di 6 volte in 2 secondi.
+  let rimisure = [];
   function adattaTestate() {
-    for (const t of document.querySelectorAll('#pasti .pasto-testa')) {
+    const testate = document.querySelectorAll('#pasti .pasto-testa');
+    const ora = Date.now();
+    rimisure = rimisure.filter(t => ora - t < 2000);
+    if (avvioProtetto || rimisure.length >= 6) { testate.forEach(t => t.classList.add('due')); return; }
+    rimisure.push(ora);
+    for (const t of testate) {
       t.classList.remove('due');
       if (t.clientWidth && t.scrollWidth > t.clientWidth + 1) t.classList.add('due');
     }
   }
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(adattaTestate);
-  let larghezzaTestate = window.innerWidth;
-  window.addEventListener('resize', () => { if (window.innerWidth === larghezzaTestate || foglioAperto()) return; larghezzaTestate = window.innerWidth; adattaTestate(); });
+  try { matchMedia('(orientation: portrait)').addEventListener('change', () => setTimeout(adattaTestate, 300)); } catch (e) { /* iOS vecchi: niente */ }
 
   function cancellaPasto(p, qui) {
     const nome = NOMI_PASTI[p].toLowerCase();
@@ -3298,6 +3346,7 @@
   function preparaVoce() {
     const k = modelloVoce();
     if (usaApple() && pref.appleSi) return;
+    if (avvioProtetto) return;   // 14/12/2026: dopo due chiusure di fila Whisper si carica solo al tocco del microfono
     if (!k || !V || !V.disponibile || V.caricato(k)) return;
     V.prepara(k).catch(() => {});
   }

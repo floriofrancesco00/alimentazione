@@ -361,6 +361,11 @@
       (m, b, n) => /[.,]/.test(n) ? ' ' + b + ' da ' + n + ' l' : ['20', '25', '33', '40', '50', '66', '75'].includes(n) ? ' ' + b + ' da ' + n + ' cl' : m);
     // «olio extravergine di oliva», «olio evo», «olio d'oliva» (09/12/2026): è l'olio, una parola sola («pasta con olio di
     // oliva e grana» contava 30 g di olive e perdeva il piatto)
+    // «bistecca di pesce spada», «bistecca di salmone», «bistecca di tacchino» (14/12/2026): contavano un manzo in più
+    // («bistecca» è il manzo) più il pesce o la carne detta. Se dopo «bistecca di» c'è un altro animale, la bistecca è solo il
+    // taglio: resta quell'animale (solo quelli della lista: «bistecca di roastbeef», sua frase vera, resta manzo; il tonno ha la sua voce).
+    t = t.replace(/ (bistecc(?:a|he|hina|hine)) (?:di|del|della|d) (?=(?:pesce spada|spada|salmone|ricciola|ricciole|palombo|verdesca|cernia|merluzzo|dentice|ombrina|pesce|tacchino|pollo|vitello|struzzo|cervo|cinghiale|capriolo|seitan|tofu|soia|cavolfiore|cavolo|melanzana|melanzane|sedano rapa|zucca)(?= |$))/g,
+      (m, b) => /^bistecch/.test(b) ? ' tranci di ' : ' trancio di ');
     t = t.replace(/ olio (?:(?:extra ?vergine|evo|e v o|extra vergine)(?: (?:di|d) oliva)?|(?:di|d) oliva)(?= )/g, ' olio');
     // formati di pasta (08/12/2026 sera). Sua critica: la pasta va contata bene sempre. «120 g di fusilli al pomodoro»,
     // «rigatoni al ragù», «pasta con le zucchine», «spaghetti integrali al sugo» erano 120 g di pasta + una porzione
