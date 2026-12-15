@@ -6,23 +6,38 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.14-2327';
-  const NOVITA = 'L’app non si blocca più all’apertura. Aggiunti i pasti del 13 e 14 dicembre';
+  const VERSIONE = '2026.12.15-1311';
+  const NOVITA = 'Si apre subito: prima restava ferma qualche secondo e Safari la chiudeva';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
-  // 14/12/2026: avvio protetto. Se l'app si è chiusa da sola due volte di fila prima di arrivare a 10 secondi (Safari che la
-  // uccide, come dal 12 al 14/12), la volta dopo parte senza le cose pesanti o rischiose: niente rimisura delle testate dei
-  // pasti (macro sempre sulla seconda riga) e niente Whisper caricato in anticipo. Basta un avvio riuscito e torna normale.
-  const CHIAVE_AVVIO = CHIAVE + '.avvio';
-  let avvioProtetto = false;
-  try {
-    const n = +(localStorage.getItem(CHIAVE_AVVIO) || 0);
-    avvioProtetto = n >= 2;
-    localStorage.setItem(CHIAVE_AVVIO, String(n + 1));
-  } catch (e) { /* senza memoria: avvio normale */ }
-  const avvioRiuscito = () => { try { localStorage.removeItem(CHIAVE_AVVIO); } catch (e) {} };
-  setTimeout(avvioRiuscito, 10000);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) avvioRiuscito(); });
+  // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
+  // ricaricando o andando in sottofondo si toglie. Se riaprendo il segno c'è ancora, l'app è stata chiusa da Safari («Si è
+  // verificato ripetutamente un errore»): si annota quando, dopo quanti secondi e in che punto (le ultime 12, che arrivano in
+  // «Copia per Claude»), e per un giorno si parte leggeri: niente foto di sfondo, riletture, suoni preparati e rimisure.
+  // Safari dopo una chiusura riapre la pagina da solo: già quella riapertura è leggera. Una versione nuova riparte normale.
+  const CHIAVE_AVVIO = CHIAVE + '.avvio', CHIAVE_CHIUSURE = CHIAVE + '.chiusure';
+  const leggiJson = (k, base) => { try { const x = JSON.parse(localStorage.getItem(k)); return x && typeof x === 'object' ? x : base; } catch (e) { return base; } };
+  const apertaAlle = Date.now();
+  let faseOra = 'avvio', ultimaChiusura = null;
+  const chiusure = () => { const l = leggiJson(CHIAVE_CHIUSURE, []); return Array.isArray(l) ? l : []; };
+  const togliSegno = () => { try { localStorage.removeItem(CHIAVE_AVVIO); } catch (e) {} };
+  function segna(f) {
+    if (f) faseOra = f;
+    if (document.hidden) return;
+    try { localStorage.setItem(CHIAVE_AVVIO, JSON.stringify({ da: apertaAlle, ora: Date.now(), fase: faseOra, v: VERSIONE })); } catch (e) { /* senza memoria: niente scatola nera */ }
+  }
+  (function guardaChiusura() {
+    const x = leggiJson(CHIAVE_AVVIO, null);
+    if (!x || !x.da || !x.fase) return;
+    ultimaChiusura = { quando: x.ora, dopo: Math.round((x.ora - x.da) / 1000), fase: x.fase, v: x.v };
+    try { localStorage.setItem(CHIAVE_CHIUSURE, JSON.stringify(chiusure().concat(ultimaChiusura).slice(-12))); } catch (e) {}
+  })();
+  const avvioProtetto = chiusure().some(x => x.v === VERSIONE && Date.now() - x.quando < 86400000);
+  segna('avvio');
+  setInterval(() => segna(), 5000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) togliSegno(); else segna(); });
+  window.addEventListener('pagehide', togliSegno);
+  window.addEventListener('pageshow', e => { if (e.persisted) segna(); });
   const A = self.Analizza;
   const E = self.Etichetta;   // la tabella nutrizionale letta da una foto (05/12/2026)
   const V = self.Voce;
@@ -163,10 +178,19 @@
     const kg = pesoDalProfilo(stato.profilo);
     if (kg) { stato.obiettivo.pesoInizio = kg; scrivi(); }
   }
+  // 15/12/2026: ogni frase si rilegge una volta sola per apertura (la usano in due: «Da sistemare» e «Aggiorna le voci vecchie»)
+  const LETTURE = new Map();
+  const chiaveLettura = (testo, quote) => testo + '|' + JSON.stringify(quote || {});
+  function leggiFrase(testo, quote) {
+    const k = chiaveLettura(testo, quote);
+    if (!LETTURE.has(k)) LETTURE.set(k, A.analizza(testo, { quote }));
+    return LETTURE.get(k);
+  }
   const riletture = new Map();   // gid → la frase riletta con l'interprete di adesso (per «Da sistemare»)
-  function ricaricaInterprete() { riletture.clear(); A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni, ignora: stato.ignora || [] }); }
+  function ricaricaInterprete() { riletture.clear(); LETTURE.clear(); A.carica(self.CIBI || [], { cibiMiei: stato.cibiMiei, imparati: stato.imparati, porzioni: stato.porzioni, ignora: stato.ignora || [] }); }
   ricaricaInterprete();
 
+  // <solo-francesco> correzioni una tantum dei suoi dati: le edizioni degli amici non le hanno (pubblica.py le toglie)
   // 10/12/2026, sua richiesta: il pesto alla genovese Despar (codice 8001300223283) deve esserci già, senza rifare la
   // foto. Valori per 100 g di Open Food Facts, gli stessi del suo foglio: 576 kcal, 7 proteine, 7,7 carboidrati, 57 grassi
   // (le calorie tornano: 572); la fibra non è scritta e resta a zero. Entra fra «I tuoi alimenti» come se l'avesse salvato
@@ -244,6 +268,7 @@
     scrivi(); ricaricaInterprete();
   })();
 
+  // </solo-francesco>
   // I fissi e lo scoop (03/12/2026). I fissi salvano i grammi letti il giorno in cui si scrivono: con lo scoop generico
   // da 25 g, «2 scoop di creatina» erano 50 g e la whey 25 g a scoop invece dei suoi 30 (sua regola: whey 30 g, creatina
   // 3,4 g a scoop). Una volta sola si sistemano i fissi e le voci che hanno già messo. Da adesso un fisso tiene anche la
@@ -256,6 +281,7 @@
   }
   (function sistemaFissi() {
     let cambiato = false;
+    // <solo-francesco>
     if (!stato.fissiScoop) {
       const giusto = (cibo, g) => {
         if (cibo === 'creatina' && g >= 20 && g % 25 === 0) return Math.round(g / 25 * 3.4 * 10) / 10;
@@ -282,6 +308,7 @@
       stato.fissiDic3 = true;
       cambiato = true;
     }
+    // </solo-francesco>
     for (const f of stato.fissi || []) {
       if (!f.frase) continue;
       const v = A.analizza(f.frase).voci.find(x => x.cibo === f.cibo && x.g > 0);
@@ -293,6 +320,7 @@
       const f = (stato.fissi || []).find(x => x.cibo === v.cibo);
       if (f && Math.abs(v.g - f.g) > 0.05) { rifaiVoceFissa(v, f.g); cambiato = true; }
     }
+    // <solo-francesco>
     // «il panettone di ieri deve andare nello spuntino di mezzanotte goliardico» (03/12/2026 sera)
     if (!stato.mezzanotte0212) {
       for (const v of stato.voci) if (v.d === '2026-12-02' && v.cibo === 'panettone') { v.pasto = 'mezzanotte'; cambiato = true; }
@@ -337,6 +365,7 @@
       }
       stato.vellutata0312 = true;
     }
+    // </solo-francesco>
     if (cambiato) scrivi();
   })();
 
@@ -439,6 +468,33 @@
     $('giornoNome').classList.toggle('non-oggi', giornoVisto !== o);
     $('giornoDopo').disabled = giornoVisto >= o;
   }
+  // 14/12/2026: nelle edizioni degli amici che hanno `saluti` (Totto), una frase di saluto in piccolo sotto il titolo,
+  // nuova a ogni apertura (e quando si torna all'app dopo 10 minuti). Fasce: mattina 4-12, giorno 12-18, sera 18-24,
+  // notte 0-4; più le frasi buone sempre. {A} = un titolo con un nome («messer Tottuz») o un appellativo intero
+  // («General Tottic»), {N} = solo il nome. Mai la stessa frase due volte di fila.
+  function nuovoSaluto() {
+    const sal = ED.saluti, p = $('saluto');
+    if (!sal || !p) return;
+    const caso = l => l[Math.floor(Math.random() * l.length)];
+    const h = new Date().getHours();
+    const fascia = h < 4 ? 'notte' : h < 12 ? 'mattina' : h < 18 ? 'giorno' : 'sera';
+    const tutte = (sal.frasi[fascia] || []).concat(sal.frasi.sempre || []);
+    if (!tutte.length) return;
+    let ultima = '';
+    try { ultima = localStorage.getItem(CHIAVE + '.saluto') || ''; } catch (e) {}
+    const scelta = tutte.length > 1 ? caso(tutte.filter(f => f !== ultima)) : tutte[0];
+    try { localStorage.setItem(CHIAVE + '.saluto', scelta); } catch (e) {}
+    const appellativo = () => (Math.random() < (sal.quotaSoli || 0.15) && (sal.soli || []).length ? caso(sal.soli) : caso(sal.titoli) + ' ' + caso(sal.nomi));
+    const testo = scelta.replace(/\{A\}/g, appellativo).replace(/\{N\}/g, () => caso(sal.nomi));
+    p.textContent = testo.charAt(0).toUpperCase() + testo.slice(1);
+    p.hidden = false;
+  }
+  nuovoSaluto();
+  let nascostaDal = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) nascostaDal = Date.now();
+    else if (nascostaDal && Date.now() - nascostaDal > 10 * 60000) nuovoSaluto();
+  });
   $('giornoPrima').addEventListener('click', () => cambiaGiorno(piu(giornoVisto, -1)));
   $('giornoDopo').addEventListener('click', () => { if (giornoVisto < oggi()) cambiaGiorno(piu(giornoVisto, 1)); });
   $('giornoNome').addEventListener('click', () => { if (giornoVisto !== oggi()) cambiaGiorno(oggi()); else apriCalendario(); });
@@ -696,7 +752,7 @@
       for (const x of voci) if (x.ricetta && x.quota) quote[x.ricetta] = x.quota;
       const chiaveC = v0.testo + '|' + voci.length + '|' + JSON.stringify(quote);
       let r = riletture.get(gid);
-      if (!r || r.chiave !== chiaveC) { r = Object.assign(A.analizza(v0.testo, { quote }), { chiave: chiaveC }); riletture.set(gid, r); }
+      if (!r || r.chiave !== chiaveC) { r = Object.assign({}, leggiFrase(v0.testo, quote), { chiave: chiaveC }); riletture.set(gid, r); }
       const buone = r.voci.filter(x => !x.sconosciuto && x.g > 0);
       if (!buone.length) continue;
       const scritta = v0.t ? giornoDiOra(v0.t) : v0.d;
@@ -758,7 +814,7 @@
       if (aggiornate.has(chiaveC)) { const r = aggiornate.get(chiaveC); if (r) fuori.push(r); continue; }
       const quote = {};
       for (const x of voci) if (x.ricetta && x.quota) quote[x.ricetta] = x.quota;
-      const r = A.analizza(v0.testo, { quote });
+      const r = leggiFrase(v0.testo, quote);
       const nuove = r.voci.filter(x => !x.sconosciuto && x.g > 0);
       let ris = null;
       const protette = voci.filter(sua);
@@ -797,6 +853,7 @@
     suonaGesto(suonoSalva());
     mostraToast(n === 1 ? 'Aggiornata una frase' : 'Aggiornate ' + n + ' frasi', 'Annulla', () => { stato.voci = prima; scrivi(); aggiornate.clear(); disegnaOggi(); }, 12000);
   }
+  // <solo-francesco> correzioni una tantum dei suoi dati: le edizioni degli amici non le hanno (pubblica.py le toglie)
   // 05/12/2026, sua segnalazione: la pizza del 04/12 («Pizza con pomodorini, salsiccia e grana») era quattro voci, e
   // la fetta del 03/12 contata due volte. Una volta sola le frasi con la pizza di quei due giorni si rileggono con
   // l'interprete di adesso, come farebbe «Aggiorna le voci vecchie» (le voci che ha corretto lui restano).
@@ -1045,6 +1102,7 @@
     stato.pasti1314 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
+  // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
     if (!lista.length) return false;
@@ -1081,9 +1139,32 @@
     box.appendChild(c);
     return true;
   }
+  // 15/12/2026: tutte le frasi salvate si rileggevano PRIMA di mostrare l'app, e ogni giorno erano di più. Ora l'app compare
+  // subito, le frasi si rileggono dopo, a pezzetti di pochi millesimi di secondo, e la carta arriva alla fine.
+  function frasiDaLeggere() {
+    const gruppi = new Map();
+    for (const v of stato.voci) {
+      if (!v.gid || !v.testo) continue;
+      if (!gruppi.has(v.gid)) gruppi.set(v.gid, { testo: v.testo, quote: {} });
+      if (v.ricetta && v.quota) gruppi.get(v.gid).quote[v.ricetta] = v.quota;
+    }
+    return [...gruppi.values()].filter(f => !LETTURE.has(chiaveLettura(f.testo, f.quote)));
+  }
+  let timerLetture = null;
+  function leggiConCalma(lista, attesa) {
+    clearTimeout(timerLetture);
+    timerLetture = setTimeout(() => {
+      const t0 = performance.now();
+      while (lista.length && performance.now() - t0 < 8) { const f = lista.pop(); leggiFrase(f.testo, f.quote); }
+      if (lista.length) leggiConCalma(lista, 25); else disegnaDaSistemare();
+    }, attesa);
+  }
   function disegnaDaSistemare() {
     const box = $('daSistemare');
     box.textContent = '';
+    if (avvioProtetto) { box.hidden = true; return; }
+    const daLeggere = frasiDaLeggere();
+    if (daLeggere.length > 2) { box.hidden = true; leggiConCalma(daLeggere, LETTURE.size ? 25 : 700); return; }
     // le frasi che vanno solo rilette le prende «Aggiorna le voci vecchie»; qui restano i doppioni e i giorni sbagliati,
     // che non compaiono anche nella carta dell'aggiornamento
     const lista = frasiDaSistemare().filter(f => f.doppione || f.spostare);
@@ -2945,6 +3026,8 @@
     if (t.length) righe.push('Peso: media ' + g1(t[t.length - 1].m) + ' kg (ultimo ' + g1(t[t.length - 1].kg) + ' il ' + dataCorta(t[t.length - 1].d) + ')' + (r !== null ? ' · ritmo ' + (r >= 0 ? '+' : '') + nf2.format(r) + ' kg/sett' : ''));
     if (dsp.pronto) righe.push('Dispendio stimato: ' + n0(dsp.tdee) + ' kcal (28 giorni, ' + dsp.giorni + ' segnati, peso ' + (dsp.delta >= 0 ? '+' : '') + n1(dsp.delta) + ' kg) · proposta ' + n0(dsp.proposta) + ' kcal');
     else righe.push('Dispendio stimato: non ancora (' + dsp.giorni + ' giorni segnati e ' + dsp.pesi + ' pesate negli ultimi 28)');
+    const ch = chiusure();
+    if (ch.length) righe.push('App chiusa da Safari ' + ch.length + (ch.length === 1 ? ' volta' : ' volte') + ' (versione ' + VERSIONE + '): ' + ch.map(x => { const d = new Date(x.quando); return dataCorta(iso(d)) + ' ' + oraDi(x.quando) + ' dopo ' + x.dopo + ' s, fase «' + x.fase + '», v. ' + x.v; }).join(' · '));
     const ultimi = [];
     for (let i = 0; i < giorni; i++) ultimi.push(piu(oggi(), -i));
     const conDati = ultimi.filter(d => vociDel(d).length || stato.pesi[d]);
@@ -3284,7 +3367,7 @@
       timerVoce = setInterval(scriviT, 200);
     } else if (testo !== undefined) mostraStatoVoce(testo);
   }
-  function fineVoce() { if (S) S.libera(); fase('fermo'); ascoltoInCorso = null; onda.length = 0; mostraStatoVoce(''); }
+  function fineVoce() { segna('aperta'); if (S) S.libera(); fase('fermo'); ascoltoInCorso = null; onda.length = 0; mostraStatoVoce(''); }
   // parole che usa di più: aiutano Whisper a scriverle giuste
   function paroleFrequenti() {
     const conta = new Map();
@@ -3346,9 +3429,9 @@
   function preparaVoce() {
     const k = modelloVoce();
     if (usaApple() && pref.appleSi) return;
-    if (avvioProtetto) return;   // 14/12/2026: dopo due chiusure di fila Whisper si carica solo al tocco del microfono
     if (!k || !V || !V.disponibile || V.caricato(k)) return;
-    V.prepara(k).catch(() => {});
+    segna('voce ' + k);
+    V.prepara(k).catch(() => {}).then(() => segna('aperta'));
   }
   async function scaricaVoce(k) {
     chiudiFoglio();
@@ -3357,6 +3440,7 @@
     fase('scarico');
     mostraStatoVoce('Scarico «' + M.nome + '» (' + mb + ' MB)… 0%', 0);
     try {
+      segna('voce ' + k);
       await V.prepara(k, p => { if (statoVoce === 'scarico') { onda.length = 0; mostraStatoVoce('Scarico «' + M.nome + '» (' + mb + ' MB)… ' + Math.round(p * 100) + '%', p); } });
       pref.voceScaricati = Object.assign({}, scaricati(), { [k]: true });
       pref.voceModello = k; scriviPref(); fineVoce();
@@ -3441,6 +3525,7 @@
     fase('ascolto');
     onda.length = 0;
     mostraStatoVoce('🎙️ Apro il microfono…', 0);
+    segna('voce ' + chiave);
     const modello = V.prepara(chiave).then(() => null, e => e);
     let ris;
     try { ris = await a.finito; }
@@ -3459,7 +3544,15 @@
     fineVoce();
   }
   bottoneVoce.addEventListener('click', microfono);
-  setTimeout(preparaVoce, 1500);
+  // 15/12/2026: il modello della voce (fino a 250 MB, di più in memoria) non si carica più da solo all'apertura, ma solo toccando
+  // il microfono. In Che Conti Devastanti c'era la protezione per quando fa chiudere l'app, qui non era stata copiata. Se
+  // Safari ha chiuso l'app mentre il modello lavorava, si passa a uno più leggero.
+  if (ultimaChiusura && /^voce /.test(ultimaChiusura.fase)) {
+    const k = ultimaChiusura.fase.slice(5), s = scaricati();
+    const altro = k === 'rapido' && s.preciso ? 'preciso' : k !== 'veloce' && s.veloce ? 'veloce' : null;
+    if (pref.voceModello === k) { pref.voceModello = altro; scriviPref(); }
+    setTimeout(() => mostraToast(altro ? 'Il microfono «' + V.MODELLI[k].nome + '» riempiva la memoria: ora uso «' + V.MODELLI[altro].nome + '»' : 'Il microfono riempiva la memoria del telefono: tocca 🎙️ e scegli «Veloce»', null, null, 7000), 1200);
+  }
 
   // ================================================================ aggiornamenti da soli (come Che Conti Devastanti)
   // All'apertura, tornando sull'app, tornando la rete e ogni 2 minuti: legge la versione pubblicata; se è più nuova la
@@ -3577,6 +3670,7 @@
     if (o === giornoAperto) return;
     if (giornoVisto === giornoAperto) giornoVisto = o;
     giornoAperto = o;
+    LETTURE.clear();   // «lunedì», «ieri»: cambiano col giorno
     mettiFissi(o);
     disegnaOggi();
   }
@@ -3730,6 +3824,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { uscitaFoto = Date.now(); return; }
     // «a caso»: una foto nuova tornando sull'app dopo almeno 3 minuti, come gli sfondi di Conti
+    if (avvioProtetto) { disegnaCampione(); return; }
     if (modoFoto() === 'caso' && Date.now() - uscitaFoto > 180000) mettiFoto(scegliFoto(true));
     else if (modoFoto() === 'giorno') mettiFoto(scegliFoto());
     disegnaCampione();
@@ -3738,7 +3833,7 @@
     if (!Array.isArray(d) || !d.length) return;
     CAMPIONI = d;
     disegnaCampione();
-    mettiFoto(scegliFoto(true));
+    if (!avvioProtetto) mettiFoto(scegliFoto(true));
   }).catch(() => {});
 
   // ================================================================ suoni (01/12/2026)
@@ -3819,15 +3914,17 @@
   }
   if (S) {
     S.nota('aperta ' + VERSIONE + ' · sigla ' + (pref.siglaAccesa === false ? 'spenta' : suonoSigla()));
-    S.prepara([suonoSigla(), suonoSalva(), 'peso', 'campione', 'obiettivo', 'elimina']);
+    if (!avvioProtetto) S.prepara([suonoSigla(), suonoSalva(), 'peso', 'campione', 'obiettivo', 'elimina']);
     sigla();
     fetch('suoni/suoni.json').then(r => r.ok ? r.json() : null).then(d => { if (Array.isArray(d)) CREDITI_SUONI = d; }).catch(() => {});
   }
 
   // ================================================================ via
+  segna('disegno');
   disegnaOggi();
   rileggi();
   avvisoMemoria();
+  setTimeout(() => segna('aperta'), 0);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const avevaController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.addEventListener('controllerchange', async () => {

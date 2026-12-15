@@ -39,7 +39,13 @@
     ciliegina: 'ciliegina_', ciliegine: 'ciliegina_', ciliegino: 'ciliegino_', ciliegini: 'ciliegino_',
     // «6 digestive» (il biscotto) e «un digestivo» (il liquore) avevano la stessa radice (11/12/2026)
     digestive: 'digestive_' };
+  const RADICI = new Map();   // le stesse parole tornano migliaia di volte: la radice si calcola una volta sola (15/12/2026)
   function rad(p) {
+    let r = RADICI.get(p);
+    if (r === undefined) { r = calcolaRad(p); if (RADICI.size < 30000) RADICI.set(p, r); }
+    return r;
+  }
+  function calcolaRad(p) {
     if (ECCEZIONI[p]) return ECCEZIONI[p];
     if (p.length < 4 || /^\d/.test(p)) return p;
     if (/(che|chi)$/.test(p)) return p.slice(0, -3) + 'c';
@@ -232,13 +238,14 @@
   const PASTI = ['colazione', 'pranzo', 'spuntino', 'cena', 'mezzanotte'];
 
   // ------------------------------------------------------------------ l'indice degli alimenti
-  let CIBI = [], PER_ID = {}, INDICE = new Map(), SINGOLE = new Map(), FRASI_SEP = [], MAX_LUNG = 1;
+  let CIBI = [], PER_ID = {}, INDICE = new Map(), SINGOLE = new Map(), FRASI_SEP = [], SEP_PER_PRIMA = new Map(), MAX_LUNG = 1;
   let PORZ_MIE = {};   // { 'pasta': 120, 'pasta|piatto': 120 }: le porzioni corrette a mano
   // per i nomi scritti con una lettera sbagliata (08/12/2026): tutte le radici dei nomi, e i nomi di due o più parole
   // per la parte senza l'ultima (SEGUE) o senza la prima (PRECEDE)
   let PAROLE_NOTE = new Set(), SEGUE = new Map(), PRECEDE = new Map();
   // la chiave di un nome: le radici delle parole che contano, in fila
-  const chiave = t => norm(t).split(' ').filter(p => p && !vuota(p) && !SEPARATORI.has(p)).map(rad);
+  const chiaveDi = parole => parole.filter(p => p && !vuota(p) && !SEPARATORI.has(p)).map(rad);
+  const chiave = t => chiaveDi(norm(t).split(' '));
 
   function carica(cibi, extra) {
     extra = extra || {};
@@ -248,16 +255,25 @@
     PAROLE_NOTE = new Set(); SEGUE = new Map(); PRECEDE = new Map();
     PORZ_MIE = Object.assign({}, extra.porzioni || {});
     IGNORA = new Set((extra.ignora || []).map(w => norm(w)));
+    // 15/12/2026: QUI l'app restava ferma 3-4 secondi a ogni apertura (sul PC) dal 10/12, e sull'iPhone Safari la chiudeva. Per
+    // non mettere due volte lo stesso nome si confrontava ognuno con tutti gli altri: coi piatti di pasta e riso i nomi sono
+    // passati da 3.000 a 10.000 e il lavoro è cresciuto col quadrato. Ora i nomi già messi stanno in un insieme.
+    // `prova_avvio.py` ferma la pubblicazione se il caricamento torna lento.
+    const giaMessi = new Map();   // alimento → i suoi nomi con un separatore già messi
     const metti = (testo, c, debole, imparato) => {
-      const k = chiave(testo);
+      const pulite = norm(testo).split(' ');
+      const k = chiaveDi(pulite);
       if (!k.length) return;
       const id = k.join(' ');
       for (const p of k) PAROLE_NOTE.add(p);
-      for (const p of norm(testo).split(' ')) PAROLE_NOTE.add(rad(p));
+      for (const p of pulite) PAROLE_NOTE.add(rad(p));
       // i nomi con dentro un separatore si incollano prima di dividere la frase («pasta e fagioli»)
-      const tutte = norm(testo).split(' ').filter(p => p !== ',' && p !== ';');
-      if (tutte.some(p => SEPARATORI.has(p)) && !FRASI_SEP.some(f => f.c === c && f.parole.join(' ') === tutte.map(rad).join(' ')))
-        FRASI_SEP.push({ parole: tutte.map(rad), c });
+      const tutte = pulite.filter(p => p !== ',' && p !== ';');
+      if (tutte.some(p => SEPARATORI.has(p))) {
+        const parole = tutte.map(rad), nome = parole.join(' ');
+        if (!giaMessi.has(c)) giaMessi.set(c, new Set());
+        if (!giaMessi.get(c).has(nome)) { giaMessi.get(c).add(nome); FRASI_SEP.push({ parole, c }); }
+      }
       const prima = INDICE.get(id);
       // un nome imparato o un alimento suo vince su quello della base; fra due della base resta il primo
       if (prima && !imparato && !c.mio) return;
@@ -286,6 +302,12 @@
       if (c) metti(im.parole, c, false, true);
     }
     FRASI_SEP.sort((a, b) => b.parole.length - a.parole.length);
+    // gli stessi nomi, nello stesso ordine, divisi per la prima parola: leggendo una frase si guardano solo quelli che possono andare
+    SEP_PER_PRIMA = new Map();
+    for (const f of FRASI_SEP) {
+      if (!SEP_PER_PRIMA.has(f.parole[0])) SEP_PER_PRIMA.set(f.parole[0], []);
+      SEP_PER_PRIMA.get(f.parole[0]).push(f);
+    }
     for (const [id, hit] of INDICE) {
       if (hit.n < 2 || hit.debole) continue;
       const k = id.split(' ');
@@ -534,7 +556,7 @@
     const radici = parole.map(rad);
     const incollate = [];   // per ogni parola: null, o { c, fine } se da lì parte un nome incollato
     for (let i = 0; i < parole.length; i++) {
-      for (const f of FRASI_SEP) {
+      for (const f of SEP_PER_PRIMA.get(radici[i]) || []) {
         const n = f.parole.length;
         if (i + n > parole.length) continue;
         let ok = true;
@@ -547,7 +569,9 @@
     for (let i = 0, coperta = 0; i < parole.length; i++) {
       if (incollate[i]) { coperta = incollate[i].fine; continue; }
       if (i < coperta) continue;
-      for (const f of FRASI_SEP) {
+      // se la prima parola è giusta bastano i nomi che cominciano così; tutti, solo se può essere lei quella scritta male
+      const primaStorta = radici[i].length >= 5 && !PAROLE_NOTE.has(radici[i]);
+      for (const f of primaStorta ? FRASI_SEP : SEP_PER_PRIMA.get(radici[i]) || []) {
         const n = f.parole.length;
         if (n < 3 || i + n > parole.length || incollate.slice(i, i + n).some(Boolean)) continue;
         let male = 0;
