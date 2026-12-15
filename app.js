@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.15-1538';
-  const NOVITA = 'La torta salata con i suoi ingredienti è una voce sola';
+  const VERSIONE = '2026.12.15-2122';
+  const NOVITA = 'Corretto l’errore che bloccava la dettatura a metà frase; il microfono si riprende da solo. Cena di oggi aggiunta';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -38,6 +38,20 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) togliSegno(); else segna(); });
   window.addEventListener('pagehide', togliSegno);
   window.addEventListener('pageshow', e => { if (e.persisted) segna(); });
+  // 15/12/2026 sera: gli errori di programma che l'app si tiene da sola (la lettura di una frase, il microfono) si annotano qui,
+  // le ultime 8, e arrivano in «Copia per Claude». Così, se qualcosa si pianta, c'è scritto cosa e dove.
+  const CHIAVE_ERRORI = CHIAVE + '.errori';
+  function annotaErrore(dove, e, frase) {
+    try {
+      const l = leggiJson(CHIAVE_ERRORI, []);
+      const x = { quando: Date.now(), dove, v: VERSIONE, messaggio: String((e && e.message) || e).slice(0, 90), frase: String(frase || '').slice(-70) };
+      const ultimo = Array.isArray(l) ? l[l.length - 1] : null;
+      if (ultimo && ultimo.dove === dove && ultimo.messaggio === x.messaggio && ultimo.frase === x.frase) return;   // la stessa riga di prima: non si ripete
+      localStorage.setItem(CHIAVE_ERRORI, JSON.stringify((Array.isArray(l) ? l : []).concat(x).slice(-8)));
+    } catch (x) { /* senza memoria: niente annotazione */ }
+  }
+  window.addEventListener('error', e => annotaErrore('pagina', e && (e.error || e.message), ''));
+  window.addEventListener('unhandledrejection', e => annotaErrore('promessa', e && e.reason, ''));
   const A = self.Analizza;
   const E = self.Etichetta;   // la tabella nutrizionale letta da una foto (05/12/2026)
   const V = self.Voce;
@@ -1150,6 +1164,39 @@
     stato.torta1512 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
+  // 15/12/2026 sera, sua richiesta (il microfono gli si era piantato mentre la dettava): cena di oggi = 338 grammi di manzo, 350 di
+  // crema di zucca, 100 di taralli e 180 di torta salata, «la stessa identica di oggi a pranzo». La torta è quella del pranzo
+  // (stessi ingredienti dentro) scalata a 180 g; il resto si legge dalle frasi, una riga per volta. Se la cena di oggi ha già
+  // qualcosa (l'ha segnata lui), non si aggiunge niente; se la toglie, non torna.
+  (function cena1512() {
+    if (stato.cena1512 || !stato.voci.length) { stato.cena1512 = true; return; }
+    try {
+      const giorno = '2026-12-15';
+      if (!stato.voci.some(v => v.d === giorno && v.pasto === 'cena' && !v.fisso)) {
+        const t0 = new Date(2026, 11, 15, 20, 30).getTime();
+        const nuove = [];
+        ['338 grammi di manzo', '350 grammi di crema di zucca', '100 grammi di taralli'].forEach((testo, r) => {
+          const gid = nuovoId();
+          A.analizza(testo).voci.filter(v => !v.sconosciuto && v.g > 0).forEach((x, i) => nuove.push(vocePronta(x, i, gid, giorno, t0 + r * 60000, 'cena', testo)));
+        });
+        const gid = nuovoId(), testo = '180 grammi di torta salata, la stessa del pranzo';
+        const pranzo = stato.voci.find(v => v.d === giorno && v.pasto === 'pranzo' && v.cibo === 'torta_salata' && !v.fisso && v.g > 0)
+          || stato.voci.find(v => v.d === giorno && v.cibo === 'torta_salata' && !v.fisso && v.g > 0);
+        if (pranzo) {
+          const q = ricalcolaVoce(pranzo, 180);
+          const torta = Object.assign({}, q, { id: nuovoId() + 'x', gid, d: giorno, t: t0 + 3 * 60000, pasto: 'cena', testo, pezzo: '180 grammi di torta salata', iv: A.VERSIONE, toccata: true, aggiornataNo: A.VERSIONE });
+          if (torta.intero && torta.intero.g) torta.quota = 180 / torta.intero.g;
+          delete torta.confermato; delete torta.scelto; delete torta.mano;
+          nuove.push(torta);
+        } else {
+          A.analizza('180 grammi di torta salata').voci.filter(v => !v.sconosciuto && v.g > 0).forEach((x, i) => nuove.push(vocePronta(x, i, gid, giorno, t0 + 3 * 60000, 'cena', testo)));
+        }
+        stato.voci.push(...nuove);
+      }
+    } catch (e) { /* se qualcosa non va, la cena la può dire lui */ }
+    stato.cena1512 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
@@ -1427,9 +1474,21 @@
     const testo = campoFrase.value.trim();
     if (!testo) { anteprima = null; $('anteprima').hidden = true; $('solite').hidden = !$('solite').children.length; return; }
     $('solite').hidden = true;
-    const vero = sostituisciSolita(testo);
-    nuovoGiorno();
-    const r = A.analizza(vero, { quote: quoteScelte });
+    // 15/12/2026 sera: dettando, la frase si rilegge a ogni parola e una frase tagliata a metà («…torta salata composta da»)
+    // mandava in eccezione l'interprete in mezzo alla dettatura. Ora un errore di lettura non rompe mai la schermata: la
+    // lettura salta (niente anteprima, niente Salva su una lettura vecchia), si riprova alla parola dopo, e resta annotato.
+    let r;
+    try {
+      const vero = sostituisciSolita(testo);
+      nuovoGiorno();
+      r = A.analizza(vero, { quote: quoteScelte });
+      r.__vero = vero;
+    } catch (e) {
+      annotaErrore('lettura', e, testo);
+      anteprima = null; $('anteprima').hidden = true;
+      return;
+    }
+    const vero = r.__vero;
     // le correzioni fatte a mano nell'anteprima restano se la frase non cambia gli alimenti
     const prima = anteprima;
     const ignote = [...new Set((r.avvisi || []).flatMap(a => a.ignote || []))];
@@ -3080,6 +3139,9 @@
     righe.push('App: versione ' + VERSIONE + (avvioProtetto ? ', aperta leggera' : '') + (chiusure().length ? '' : ' · nessuna chiusura improvvisa annotata'));
     const ch = chiusure();
     if (ch.length) righe.push('App chiusa da Safari ' + ch.length + (ch.length === 1 ? ' volta' : ' volte') + ' (versione ' + VERSIONE + '): ' + ch.map(x => { const d = new Date(x.quando); return dataCorta(iso(d)) + ' ' + oraDi(x.quando) + ' dopo ' + x.dopo + ' s, fase «' + x.fase + '», v. ' + x.v; }).join(' · '));
+    try { righe.push('Microfono: ' + descriviVoce() + (V ? (V.apple ? ' · Apple disponibile' : ' · Apple non disponibile') : ' · non disponibile') + (pref.voceModello ? ' · modello scelto «' + pref.voceModello + '»' : '')); } catch (e) { /* la riga è solo una diagnosi */ }
+    const errori = leggiJson(CHIAVE_ERRORI, []);
+    if (Array.isArray(errori) && errori.length) righe.push('Errori annotati dall\'app (' + errori.length + '): ' + errori.map(x => dataCorta(iso(new Date(x.quando))) + ' ' + oraDi(x.quando) + ' ' + x.dove + ': ' + x.messaggio + (x.frase ? ' [«…' + x.frase + '»]' : '')).join(' · '));
     const ultimi = [];
     for (let i = 0; i < giorni; i++) ultimi.push(piu(oggi(), -i));
     const conDati = ultimi.filter(d => vociDel(d).length || stato.pesi[d]);
@@ -3505,6 +3567,7 @@
   }
   const unisciFrase = (prima, nuovo) => (prima ? prima.replace(/[,.\s]+$/, '') + ', ' + nuovo : nuovo);
   async function microfonoApple() {
+    segna('mic apple');   // scatola nera: se Safari chiude l'app mentre ascolta, la fase dice che era Apple (fineVoce la toglie)
     const prima = campoFrase.value.trim();
     const tempo = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
     let a;
@@ -3512,7 +3575,11 @@
       a = V.ascoltaApple({
         alVia: () => { if (statoVoce === 'ascolto') { inizioFase = performance.now(); mostraStatoVoce('🎙️ 0:00 · parla pure'); } },
         alTempo: (s, sentito) => { if (statoVoce === 'ascolto') mostraStatoVoce((sentito ? '🔴 ' : '🎙️ ') + tempo(s) + (sentito ? ' · tocca ■ quando hai finito' : ' · parla pure')); },
-        alTesto: testo => { if (statoVoce !== 'ascolto') return; campoFrase.value = unisciFrase(prima, testo); rileggi(); }
+        alTesto: testo => {
+          if (statoVoce !== 'ascolto') return;
+          campoFrase.value = unisciFrase(prima, testo);
+          try { rileggi(); } catch (e) { annotaErrore('dettatura', e, testo); }   // mai un errore in mezzo alla dettatura
+        }
       });
     } catch (e) { if (S) S.libera(); appleNonVa(e); return; }
     ascoltoInCorso = a;
@@ -3602,8 +3669,23 @@
   if (ultimaChiusura && /^voce /.test(ultimaChiusura.fase)) {
     const k = ultimaChiusura.fase.slice(5), s = scaricati();
     const altro = k === 'rapido' && s.preciso ? 'preciso' : k !== 'veloce' && s.veloce ? 'veloce' : null;
-    if (pref.voceModello === k) { pref.voceModello = altro; scriviPref(); }
-    setTimeout(() => mostraToast(altro ? 'Il microfono «' + V.MODELLI[k].nome + '» riempiva la memoria: ora uso «' + V.MODELLI[altro].nome + '»' : 'Il microfono riempiva la memoria del telefono: tocca 🎙️ e scegli «Veloce»', null, null, 7000), 1200);
+    // 15/12/2026 sera: dopo una chiusura di Whisper, se il telefono ha il riconoscimento di Apple (leggero, e capisce meglio
+    // l'italiano) si torna a quello; Whisper resta solo dove Apple non c'è.
+    const appleOk = !!(V && V.apple) && pref.appleNo !== navigator.userAgent;
+    const haScelto = pref.voceMotore === 'whisper';
+    if (pref.voceModello === k) pref.voceModello = altro;   // se poi torna a Whisper, è già il modello leggero
+    if (appleOk && haScelto) pref.voceMotore = 'apple';
+    scriviPref();
+    setTimeout(() => mostraToast(appleOk && haScelto ? 'Whisper riempiva la memoria del telefono: ora il microfono è quello di Apple' : altro ? 'Il microfono «' + V.MODELLI[k].nome + '» riempiva la memoria: ora uso «' + V.MODELLI[altro].nome + '»' : 'Il microfono riempiva la memoria del telefono: tocca 🎙️ e scegli «Veloce»', null, null, 7000), 1200);
+  }
+  // Se è il riconoscimento di Apple a far chiudere l'app (due volte con questa versione), Apple va messo su «qui non va»: il
+  // microfono torna a Whisper, e da Menù → Microfono si può riprovare.
+  if (ultimaChiusura && ultimaChiusura.fase === 'mic apple' && V && V.apple) {
+    const volte = chiusure().filter(x => x.fase === 'mic apple' && x.v === VERSIONE && Date.now() - x.quando < 86400000).length;
+    if (volte >= 2 && pref.appleNo !== navigator.userAgent) {
+      pref.appleNo = navigator.userAgent; pref.appleSi = false; scriviPref();
+      setTimeout(() => mostraToast('Il microfono di Apple ha fatto chiudere l\'app due volte: da ora Whisper. Menù → Microfono per riprovare', null, null, 7000), 1200);
+    } else setTimeout(() => mostraToast('L\'app si è chiusa mentre ascoltava: tocca 🎙️ e riprova. Se succede ancora, passo a Whisper', null, null, 6000), 1200);
   }
 
   // ================================================================ aggiornamenti da soli (come Che Conti Devastanti)

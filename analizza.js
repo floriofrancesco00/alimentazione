@@ -139,6 +139,9 @@
     return trovato ? tot : null;
   }
   function numero(p) {
+    // 15/12/2026 sera: dettando «…torta salata composta da» e fermandosi lì, la parola dopo non c'è (undefined) e numeroParola
+    // andava in eccezione a metà dettatura. Una parola che non c'è non è un numero.
+    if (typeof p !== 'string' || !p) return null;
     if (/^\d+(\.\d+)?$/.test(p)) return parseFloat(p);
     if (p === 'mezzo' || p === 'mezza') return 0.5;
     if (p === 'paio') return 2;
