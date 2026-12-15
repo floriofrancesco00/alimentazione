@@ -20,6 +20,9 @@
       .toLowerCase()
       .normalize('NFD').replace(/[̀-ͯ]/g, '')
       .replace(/[’'`´‘]/g, ' ')
+      // «1/2 pizza», «½ torta», «1/4 di torta» (15/12/2026): la barra spariva e restava «1 2»
+      .replace(/(\d) ?(?:½|1\/2)(?!\d)/g, '$1.5').replace(/½|(^|[^\d/])1\/2(?![\d/])/g, '$1 mezzo ')
+      .replace(/(?:¼|(^|[^\d/])1\/4(?![\d/]))(?: di)?/g, '$1 un quarto di ').replace(/(?:¾|(^|[^\d/])3\/4(?![\d/]))(?: di)?/g, '$1 tre quarti di ')
       .replace(/(\d),(\d)/g, '$1.$2')          // «1,5» è un numero, non una virgola
       .replace(/(\d)\s*%/g, '$1 ')
       .replace(/(\d)([a-z])/g, '$1 $2')         // «200g» → «200 g»
@@ -367,7 +370,8 @@
   function analizza(frase, opz) {
     opz = opz || {};
     const testo = String(frase || '').trim();
-    let t = ' ' + norm(testo) + ' ';
+    // «mezza torta salata: bieta, scamorza, uova» (15/12/2026): dopo i due punti c'è quello che ha dentro
+    let t = ' ' + norm(testo.replace(/((?:tort[ae]\s+(?:salat|rustic|pasqualin)[a-z]+|quiche|erbazzone)[^.:,;\n]{0,30}):(?=\s*[a-zà-ù])(?!\s*(?:ne|ho|mezz|met|un[ao]?\s+(?:fett|quart|terz|porz))[a-zà-ù]*\s)/gi, '$1 con dentro ')) + ' ';
     const avvisi = [];
     // «un etto e mezzo», «due e mezzo»: il mezzo si unisce al numero prima di dividere
     t = t.replace(/ (un|uno|una|\d+(?:\.\d+)?|due|tre|quattro|cinque) (etti|etto|chili|chilo|kg|litri|litro|l|fette|fetta|bicchieri|bicchiere|cucchiai|cucchiaio|piatti|piatto|pezzi|pezzo|panini|panino|uova|uovo)? ?e mezz[oa](?= )/g,
@@ -507,7 +511,10 @@
     // ricette dette (01/12/2026): «mezza torta salata fatta con una scamorza, 3 uova, 230 g di pasta sfoglia…»: gli
     // ingredienti sono della torta intera, e lui ne ha mangiato una parte
     const ricette = [];
-    if (!opz.dentroRicetta) t = estraiRicette(t, ricette, opz.quote || {});
+    if (!opz.dentroRicetta) {
+      const quote = Object.assign({}, opz.quote);
+      t = estraiRicette(componiTorte(t, ricette, quote), ricette, quote);
+    }
 
     // 02/12/2026, la sua frase «Oggi ho saltato la colazione e per pranzo ho mangiato 268 g di pollo una fetta da 150 g
     // della torta salata che ho mangiato anche ieri sera»: «saltato» era un alimento sconosciuto, «che» una parola non
@@ -658,7 +665,7 @@
       for (const v of trovate) { v.pasto = pz.pasto || pastoUnico || (pastiTrovati.length ? pastiTrovati[0].pasto : null); daPezzo.set(v, k); }
       // «pizza con la bufala», «panino con la bresaola»: dopo «con» il primo alimento decide
       const prima = voci[voci.length - 1];
-      const cpPrima = prima && PER_ID[prima.cibo];
+      const cpPrima = prima && !(prima.ricetta && prima.dentro) && PER_ID[prima.cibo];   // una torta salata coi suoi ingredienti è chiusa
       if (farcisci(pz, k, trovate, prima, cpPrima)) { piattoAperto = null; continue; }
       // dopo «e» solo un piatto con la ricetta (o una zuppa che ha appena preso qualcosa): «una pizza e una mozzarella»
       // restano due cose
@@ -1160,7 +1167,7 @@
     // «stanotte» detto la mattina dopo è la notte di ieri: lo decide l'app, che sa che ore sono
     const notte = giorno === 0 && / (stanotte|questa notte) /.test(t);
     return { voci: conCalorie.length ? conCalorie : voci, pasto: pastoUnico, giorno, giornoDetto, notte, avvisi, testo, saltati,
-      ricette: ricette.map(r => ({ nome: r.nome, q: r.q, fette: r.fette, tot: r.tot, assunto: r.assunto, intera: r.intera, n: r.voci.length })) };
+      ricette: ricette.map(r => ({ nome: r.nome, q: r.q, fette: r.fette, tot: r.tot, assunto: r.assunto, intera: r.intera, composta: !!r.composta, g: r.g, tutta: r.tutta, n: r.voci.length })) };
   }
 
   // un orario detto: «alle 13», «verso le 11 e mezza», «alle due»
@@ -1332,6 +1339,231 @@
     }
     return r;
   }
+  // ------------------------------------------------------------------ torte salate (15/12/2026)
+  // Sua segnalazione: «ho detto di che cosa era composta e mezza porzione, però mi ha contato mezza torta salata e poi le
+  // altre cose a parte». Quello che si dice dopo una torta salata («con…», «di…», «ai…», «composta da…», «ripiena di…», fra
+  // parentesi o dopo i due punti) è DENTRO la torta: una voce sola, con le parti in `dentro` come la pizza coi condimenti.
+  // - Senza i grammi degli ingredienti: una torta tipica (un rotolo di sfoglia da 230 g, gli ingredienti coi pesi di una
+  //   torta intera, cotta circa 800 g: la sua mezza torta ne pesava circa 400), poi la parte mangiata; un peso detto
+  //   («pesava 400 grammi», «da 400 g») è quello della parte mangiata e comanda.
+  // - Coi grammi degli ingredienti resta una ricetta di casa (`estraiRicette`): qui si scrive solo «fatta con».
+  // - «mezza frittata con zucchine» uguale, con le uova al posto della sfoglia.
+  const TORTA_INTERA = 800, FETTA_TORTA = 125;
+  const P_TORTA = '(?:tort[ae] salat[ae]|tort[ae] rustic[ahe]+|tort[ae] di verdur[ae]|tort[ae] pasqualin[ae]|pasqualina|quiche(?: lorraine)?|erbazzone|frittat[ae])';
+  // grammi (a crudo) di ogni ingrediente in una torta intera; le verdure si dividono lo spazio
+  const IN_TORTA = { verdura: 400, latticini: 120, uova: 150, salumi: 100, carne: 250, pesce: 150, legumi: 200, condimenti: 15, secca: 30,
+    ricotta: 250, mozzarella: 150, mozzarella_light: 150, mozzarella_bufala: 150, scamorza: 150, provola: 150, stracchino: 150, fiocchi_latte: 200,
+    spalmabile: 150, spalmabile_light: 150, philadelphia: 150, parmigiano: 40, grana_padano: 40, pecorino: 40, pecorino_sardo: 40, pecorino_toscano: 40,
+    panna: 150, latte: 100, latte_intero: 100, latte_scremato: 100, burro: 20, olio: 10, pesto: 40, besciamella: 200, cipolla: 100, olive: 50,
+    pomodori_secchi: 50, rucola: 50, passata: 100, sugo_pronto: 100, acciughe: 20, senza_calorie: 0 };
+  function inTorta(v) {
+    const c = PER_ID[v.cibo];
+    if (!c || v.sconosciuto || c.mio || /^insalata/.test(c.id) || (c.insalata && c.cat !== 'verdura') || c.panino || c.pizza || c.zuppa) return false;
+    if (c.id === 'besciamella') return true;
+    if (/^(insalata|yogurt|skyr|kefir|activia|latte_|patatine|ketchup|maionese|zucchero|miele|marmellata)/.test(c.id) && !(c.id in IN_TORTA)) return false;
+    return /^(verdura|latticini|uova|salumi|carne|pesce|legumi|condimenti|secca)$/.test(c.cat);
+  }
+  const R_PESO = '(\\d+(?:[.,]\\d+)?) ?(g|gr|grammi|grammo|kg|chil[oi]|etto|etti)';
+  const inGrammi = (n, u) => parseFloat(String(n).replace(',', '.')) * (/^(kg|chil)/.test(u) ? 1000 : /^ett/.test(u) ? 100 : 1);
+  const R_MEZZA = '(mezz[ao]|meta|(?:un|una|1) (?:terzo|quarto|quinto|sesto|ottavo)|(?:due|tre|2|3) (?:terzi|quarti)|tutta|intera)';
+  const R_FETTE = '([a-z]+|\\d+) (fett[ae]|pezz[oi]|spicchi?o?|tranci[o]?|porzion[ei]|quadrat[oi])(?: su ([a-z]+|\\d+)(?: fette)?)?';
+  function quantaParte(w) {
+    const x = w.split(' ');
+    if (/^(mezz|meta)/.test(x[0])) return 0.5;
+    if (/^(tutta|intera)$/.test(x[0])) return 1;
+    return (/^una?$|^1$/.test(x[0]) ? 1 : numero(x[0])) * FRAZ[x[1]];
+  }
+  // quanta ne ha mangiata: un pezzo di testo che comincia o finisce con una quantità della torta
+  function leggiParte(s, inFondo, q) {
+    const RIEMP = inFondo ? '(?: (?:di|d|della|del|una|un|la|quella|cioe|ovvero|nonche|circa|composta da|,))*'
+      : '(?: (?:,|\\.|e|ma|pero|ne|ho|mangiat[aoie]|era|erano|che|in tutto|in totale|totale|circa|sara|saranno|pesava|pesa|peso|quindi|cioe|solo|io|da|di|intorno|a|ai|al|sui|sul|tipo|forse|probabilmente|avro|la|mi|sono))*';
+    const FINE = '(?= (?:,|\\.|;|e|ed|circa|poi|dopo|con|col|coi|fatta|composta|preparata|ripiena|farcita|che|da|di questo|in tutto|totali)(?: |$)|$)';
+    const prova = (r, f) => {
+      const m = s.match(new RegExp(inFondo ? '(?:^| )' + r + RIEMP + '$' : '^' + RIEMP + ' ' + r + (f || FINE)));
+      if (!m) return null;
+      if (!inFondo) {
+        const testa = m[0].slice(0, m[0].length);
+        // dopo un punto solo se parla ancora della torta («. Pesava…», «. Ne ho mangiata metà»)
+        if (/^(?: ,)* \./.test(testa) && !/ \. (?:(?:e|ma|pero|quindi|cioe) )?(?:pes|ne |era|saranno|sara|cioe|in tutto)/.test(testa) && !/^ \. (quindi|cioe)/.test(testa)) return null;
+        if (/ da$/.test(testa)) return null;
+      }
+      return m;
+    };
+    let m;
+    if (q.g === undefined && (m = prova(R_PESO))) { q.g = inGrammi(m[1], m[2]); return m[0].length; }
+    if (q.q === undefined && (m = prova(R_MEZZA + (inFondo ? '(?: porzione)?' : '(?: (?:porzione|torta(?: salata)?|teglia))?')))) { q.q = quantaParte(m[1]); return m[0].length; }
+    if (q.q === undefined && q.fette === undefined && (m = prova('(mezz[ao]) (?:fetta|pezzo)()()'))) { q.fette = 0.5; return m[0].length; }
+    if (q.fette === undefined && (m = prova(R_FETTE))) {
+      const n = /^(un|una|uno|1)$/.test(m[1]) ? 1 : m[1] === 'doppia' ? 2 : numero(m[1]);
+      if (n !== null && n > 0 && n <= 40) { q.fette = n; if (m[3] && numero(m[3])) q.tot = numero(m[3]); return m[0].length; }
+    }
+    return 0;
+  }
+  function componiTorte(t, ricette, quote) {
+    // «frittata di 3 uova» senza «una» erano 3 frittate (683 kcal invece di 342)
+    t = t.replace(/ (frittat[ae]|frittatin[ae]|omelette) (?:di|da) ([a-z]+|\d+) uov[ao](?= )/g, (m, f, n) => (numero(n) !== null ? ' ' + f + ' con ' + n + ' uova' : m));
+    const reT = new RegExp(' ' + P_TORTA + '(?= |$)', 'g');
+    const r1 = x => Math.round(x * 10) / 10;
+    let da = 0;
+    for (let giro = 0; giro < 6; giro++) {
+      reT.lastIndex = da;
+      t = t.replace(/\s+$/, '');
+      const m = reT.exec(t);
+      if (!m) break;
+      da = m.index + m[0].length;
+      const nome = m[0].trim(), frittata = /^frittat/.test(nome);
+      const q = {};
+      let pre = t.slice(0, m.index), post = t.slice(da), n;
+      // com'è o di chi è: non dice cosa c'è dentro
+      const COM_E = /^ (?:vegetarian[ae]|vegan[ae]|casalinghe?|cald[ae]|fredd[ae]|avanzat[ae]|rimast[ae]|pront[ae]|surgelat[ae]|buonissim[ae]|fatt[ae] in casa|(?:di|della|fatt[ae] da) (?:mia |mamma |la )?(?:madre|mamma|nonna|zia|sorella)|(?:di|da) ieri(?: sera)?)(?= |$)/;
+      while ((n = post.match(COM_E))) post = post.slice(n[0].length);
+      while ((n = leggiParte(pre, true, q))) pre = pre.slice(0, -n);
+      // «due torte salate di verdure»: due fette, come prima
+      if (!frittata && q.q === undefined && q.fette === undefined && q.g === undefined && (n = pre.match(/ (due|tre|quattro|[2-9])$/))) { q.fette = numero(n[1]); pre = pre.slice(0, -n[0].length); }
+      while ((n = leggiParte(post, false, q))) post = post.slice(n);
+      // come si lega quello che c'è dentro
+      const F = '(?:fatt|preparat|compost|realizzat|cucinat|ripien|farcit|condit|format|imbottit)[aeo]';
+      const forte = post.match(new RegExp('^(?: ,| \\.)?(?: (?:che|era|e|ed|erano|contiene|sono))*(?: ' + F + '(?: [a-z]+){0,3}? (?:con|di|d|da|col|coi)(?: dentro)?|(?: con| e)? (?:dentro|all interno)(?: (?:c era|c erano|ce|c e|ci sono|aveva|ha|con))?|(?: con)? (?:gli )?ingredient[ei]|' +
+        ' (?:contenente|contiene|conteneva|aveva dentro|con dentro|c era dentro|c erano dentro))(?= )'));
+      const debole = !forte && post.match(/^(?: ,)? (?:con|col|coi)(?= )|^ (?:di|d|del|ai|al|alla|alle|agli|allo|a)(?= )/);
+      const virgola = !forte && !debole && / (?:pasta )?(?:sfoglia|brise[a-z]*) ?/.test(post.split(/ (?:\.|poi|dopo) /)[0]) && post.match(/^ ,/);
+      let resto = post.slice((forte || debole || virgola || [''])[0].length);
+      // «mezza torta salata», «la torta salata di ieri»: niente ingredienti
+      const el = [];
+      let usati = 0, ultimoPeso = 0, pesati = 0, base = null, senza = false, ignoti = 0;
+      const re = /^((?: (?:,|e|ed|con|col|coi|piu|anche|pure))*)((?: (?!(?:,|e|ed|con|col|coi|piu|\.|;)(?: |$))[^ ]+)+)/;
+      let s = resto, letti = '', k;
+      while ((k = s.match(re))) {
+        let parole = k[2].trim();
+        // senza «con», «di», «composta da» solo quello attaccato al nome («torta salata radicchio e gorgonzola»): dopo una
+        // virgola o una «e» è un'altra cosa («mezza torta salata, pollo e patate», «… e una carota»)
+        if (!forte && !debole && !virgola && !usati && k[1]) break;
+        if (/^(?:un |una |di |come )*(?:contorno|accompagnat|insieme|fianco)/.test(parole) || / (?:sod[oaei]|strapazzat[oaei]|tegamino)$/.test(' ' + parole)) break;
+        // «broccoli salsiccia provola mezza porzione»
+        const coda = parole.match(/^(.+?) (mezz[ao]|meta)(?: (?:porzione|torta))?$/);
+        if (coda && q.q === undefined) parole = coda[1];
+        const prime = parole.split(' ')[0];
+        const tagli = parole.split(' ').findIndex((w, i) => FINE_RICETTA.has(w) || w === 'ne' || (w === 'ho' && i >= 0) || w[0] === '¤' || w === 'pesava' || w === 'pesa');
+        let ultimo = !!coda && q.q === undefined;
+        if (tagli === 0) break;
+        if (tagli > 0) { parole = parole.split(' ').slice(0, tagli).join(' '); ultimo = true; }
+        const lungo = k[1].length + 1 + parole.length;
+        if (leggiParte(' ' + parole, false, {}) && el.length) break;   // «…, mezza porzione», «…, 400 grammi»
+        if (/^(senza) /.test(parole + ' ')) { if (/sfoglia|pasta|brise/.test(parole)) senza = true; letti += s.slice(0, lungo); s = s.slice(lungo); usati += lungo; if (ultimo) break; continue; }
+        // la base: sfoglia, brisée (dentro c'è già)
+        let corpo = ' ' + parole + ' ';
+        const b = corpo.match(new RegExp(' (?:(?:un|uno|una|1) )?(?:(?:rotol[oi]|disc[oi]|sfogli[ae]|fogli[oi]) di )?(?:pasta )?(?:sfoglia|brise[a-z]*|phillo|fillo)(?: (?:pronta|integrale|rotonda|rettangolare))? '));
+        const bPeso = b && / \d+(?:[.,]\d+)? ?(?:g|gr|grammi)(?: di)?$/.test(corpo.slice(0, b.index));
+        if (b && !bPeso) { base = 'sfoglia'; corpo = corpo.slice(0, b.index) + ' ' + corpo.slice(b.index + b[0].length); }
+        corpo = corpo.trim();
+        let trovate = corpo ? analizza(corpo, { dentroRicetta: true }).voci.filter(v => !/^condimento_/.test(v.cibo || '')) : [];
+        if (bPeso) pesati++;
+        else if (trovate.some(v => v.sconosciuto)) { if (!el.length && !base && !forte) break; if (!forte) break; ignoti++; }
+        else if (!trovate.every(inTorta)) break;
+        const conPeso = trovate.some(v => v.come === 'peso' || v.come === 'grammi');
+        // una bevanda o un «un/una» dopo «con/di» apre un'altra cosa («… e una birra»); un uovo, una cipolla no
+        if (conPeso && !bPeso) pesati++;
+        el.push({ voci: trovate, conPeso: conPeso || !!bPeso, parole, lungo, prima: usati });
+        letti += s.slice(0, lungo); usati += lungo; s = s.slice(lungo);
+        if (ultimo) break;
+      }
+      if (!el.length && !base) {
+        // «mezza porzione di torta salata» è mezza torta; «mezza torta salata da 400 grammi» sono 400 g, non la metà
+        if (!frittata && (q.g !== undefined && (q.q !== undefined || q.fette !== undefined))) {
+          const g = q.q < 1 && q.g >= 700 ? q.g * q.q : q.g;   // «mezza torta da 800 g»
+          t = pre + ' ' + r1(g) + ' g di ' + nome + post; da = t.length - post.length;
+        } else if (!frittata && q.q !== undefined && q.q < 1 && (/ (porzione|quarti|terzi|terzo|quinto|sesto) /.test(t.slice(pre.length, t.length - post.length) + ' ') || !/ (?:di )?(?:una )?$/.test(t.slice(pre.length, m.index + 1)) || t.slice(da, t.length - post.length).trim())) {
+          t = pre + (q.q === 0.5 ? ' mezza ' : ' ' + Math.round(q.q * TORTA_INTERA) + ' g di ') + nome + post; da = t.length - post.length;
+        }
+        continue;
+      }
+      // l'ultima quantità a peso: «con spinaci e ricotta 400 grammi» è il peso della torta; «… e 200 g di pollo» è altro
+      const ult = el[el.length - 1];
+      if (pesati === 1 && ult && ult.conPeso && el.length > 1 && !forte) {
+        const mp = ult.parole.match(new RegExp('^(.+?)(?: (?:circa|da|di|sui|tipo|,))* ' + R_PESO + '(?: circa| in tutto| totali)?$'));
+        if (mp && q.g === undefined) {
+          q.g = inGrammi(mp[2], mp[3]);
+          ult.voci = analizza(mp[1], { dentroRicetta: true }).voci.filter(inTorta); ult.conPeso = false; pesati = 0;
+        } else { el.pop(); usati = ult.prima; pesati = 0; }
+      }
+      const inizioResto = t.length - post.length + (forte || debole || virgola || [''])[0].length;
+      let dopo = t.slice(t.length - resto.length + usati);
+      while ((n = leggiParte(dopo, false, q))) dopo = dopo.slice(n);
+      if (frittata && (pesati || (q.q === undefined && q.fette === undefined && q.g === undefined) || q.q === 1)) continue;
+      const ingredienti = resto.slice(0, usati);
+      if (pesati) {
+        // i grammi degli ingredienti: ricetta di casa, la legge `estraiRicette`
+        let parte = '';
+        if (q.q !== undefined) parte = q.q === 1 ? '' : ' ' + ({ 0.5: 'mezza', 0.25: 'un quarto di', 0.125: 'un ottavo di' }[q.q] || (Math.abs(q.q - 1 / 3) < 0.01 ? 'un terzo di' : Math.abs(q.q - 2 / 3) < 0.01 ? 'due terzi di' : Math.abs(q.q - 0.2) < 0.01 ? 'un quinto di' : Math.abs(q.q - 1 / 6) < 0.01 ? 'un sesto di' : 'tre quarti di'));
+        if (q.q !== undefined && q.fette >= 1) parte = ' ' + q.fette + ' fette' + (q.tot ? ' su ' + q.tot : '') + ' cioe' + (parte || ' tutta');   // «3 fette, cioè mezza torta»: 3 su 6
+        else if (q.q === undefined && q.fette !== undefined) parte = ' ' + q.fette + ' fette' + (q.tot ? ' su ' + q.tot : '') + ' di';
+        else if (q.g !== undefined && quote[nome] === undefined) {
+          const somma = analizza(ingredienti, { dentroRicetta: true }).voci.reduce((x, v) => x + (v.sconosciuto ? 0 : v.g), 0) * 0.85;
+          if (somma > 0) quote[nome] = Math.min(1, q.g / somma);
+        }
+        t = pre + parte + ' ' + nome + ' fatta con' + ingredienti + dopo;
+        da = t.length - dopo.length;
+        continue;
+      }
+      // ---- la torta tipica con le sue cose dentro
+      const parti = new Map(), sconosciute = [];
+      for (const e of el) for (const v of e.voci) {
+        if (v.sconosciuto) { sconosciute.push(Object.assign(v, { ricetta: nome })); continue; }
+        const c = PER_ID[v.cibo];
+        const quanti = v.come !== 'porzione' && v.n ? v.g : null;
+        if (!parti.has(c.id)) parti.set(c.id, { c, g: quanti && (c.cat === 'uova' ? v.n >= 2 : v.g >= 60) ? quanti : (IN_TORTA[c.id] !== undefined ? IN_TORTA[c.id] : IN_TORTA[c.cat] || 50) });
+      }
+      // «ai carciofi», «di zucchine»: il tipo di torta, non tutto quello che c'è dentro. Il resto è quello di sempre
+      if (!frittata && debole && !base && parti.size && [...parti.values()].every(x => x.c.cat === 'verdura')) {
+        parti.set('ricotta', { c: PER_ID.ricotta, g: 200, sottinteso: true });
+        parti.set('uovo', { c: PER_ID.uovo, g: 100, sottinteso: true });
+      }
+      if (/ verdur/.test(nome) && !parti.has('verdure')) parti.set('verdure', { c: PER_ID.verdure, g: 400 });
+      const verdure = [...parti.values()].filter(x => x.c.cat === 'verdura' && IN_TORTA[x.c.id] === undefined);
+      if (verdure.length > 1) verdure.forEach(x => { x.g = x.g / verdure.length; });
+      const resa = c => (c.cat === 'verdura' && !/^patat/.test(c.id) ? 0.75 : 0.95);
+      const cotto = xs => xs.reduce((x, y) => x + y.g * y.resa, 0);
+      const ripieno = [...parti.values()].filter(x => x.g > 0).map(x => ({ c: x.c, g: x.g, resa: resa(x.c), sottinteso: x.sottinteso }));
+      let tutte;
+      if (frittata) tutte = [].concat(parti.has('uovo') ? [] : [{ c: PER_ID.uovo, g: 150, resa: 0.95 }], [{ c: PER_ID.olio, g: 8, resa: 1 }], ripieno);
+      else {
+        const sfoglia = senza ? [] : [{ c: PER_ID.pasta_sfoglia, g: 230, resa: 0.9 }];
+        if (ripieno.length) {
+          const f = Math.min(1.5, Math.max(0.6, (TORTA_INTERA - cotto(sfoglia)) / cotto(ripieno)));
+          ripieno.forEach(x => { x.g *= f; });
+        }
+        tutte = sfoglia.concat(ripieno);
+      }
+      if (!ripieno.length) continue;   // «torta salata di pasta sfoglia»: quella tipica
+      let intera = Math.round(cotto(tutte));
+      let frazione = quote[nome];
+      const detta = q.q !== undefined ? q.q : q.fette !== undefined ? (q.tot ? q.fette / q.tot : q.fette * FETTA_TORTA / TORTA_INTERA) : null;
+      if (q.g !== undefined) {
+        // il peso detto è quello mangiato; «mezza torta da 800 grammi» è la torta intera
+        const mangiati = detta !== null && detta < 1 && q.g >= 700 ? q.g * detta : q.g;
+        intera = detta !== null ? Math.round(mangiati / detta) : Math.max(intera, mangiati);
+        if (frazione === undefined) frazione = mangiati / intera;
+      } else if (frazione === undefined) frazione = detta !== null && (q.q !== undefined || q.tot) ? detta : (q.fette || 1) * FETTA_TORTA / intera;   // una fetta pesa una fetta
+      frazione = Math.min(1, Math.max(0.01, frazione));
+      const scala = intera * frazione / cotto(tutte);
+      const dentro = tutte.map(x => { const g = x.g * scala, z = g / 100; return { cibo: x.c.id, nome: x.c.n, g: r1(g), k: Math.round(x.c.k * z), p: r1(x.c.p * z), c: r1(x.c.c * z), gr: r1(x.c.g * z), fib: r1((x.c.fib || 0) * z) }; });
+      const somma = w => dentro.reduce((x, y) => x + y[w], 0);
+      const nomi = ripieno.filter(x => !x.sottinteso && !(frittata && x.c.id === 'uovo' && ripieno.length > 1)).map(x => x.c.n.replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase());
+      const cibo = PER_ID[frittata ? 'frittata' : 'torta_salata'];
+      const tonda = quote[nome] !== undefined || (q.q !== undefined) || (q.fette !== undefined && q.tot);
+      const g = r1(intera * frazione);
+      const testo = t.slice(pre.length, t.length - dopo.length).replace(/ ([,.])/g, '$1').trim();
+      const voce = { cibo: cibo.id, nome: (/^quiche/.test(nome) ? 'Quiche' : cibo.n) + (frittata && nomi.length === 1 && parti.size === 1 && parti.has('uovo') ? '' : ' con ' + (nomi.length > 1 ? nomi.slice(0, -1).join(', ') + ' e ' + nomi[nomi.length - 1] : nomi[0])),
+        g, k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')),
+        n: g, unita: null, come: 'ricetta', misura: 1, stima: true, fonte: cibo.f, testo, dubbio: null, dentro, ricetta: nome, scalato: true, paroleNome: nome };
+      if (tonda) Object.assign(voce, { quota: frazione, intero: { g: intera, k: Math.round(somma('k') / frazione), come: 'ricetta', n: intera, unita: null, misura: 1 } });
+      ricette.push({ nome, q: frazione, fette: q.fette && q.tot ? q.fette : null, tot: q.tot || null, assunto: false, intera: false, composta: true, g, tutta: intera, voci: [voce].concat(sconosciute) });
+      t = pre + ' ¤' + (ricette.length - 1) + dopo;
+      da = t.length - dopo.length;
+    }
+    return t.replace(/\s+$/, '') + ' ';
+  }
+
   function estraiRicette(t, ricette, quote) {
     let toks = t.trim().split(' ');
     const r1 = x => Math.round(x * 10) / 10;
@@ -1682,7 +1914,7 @@
         if (u1) unita = u1;
       }
       // «mezza torta salata», «un quarto di torta»: una parte della torta intera, non di una fetta
-      if (!unita && num0 !== null && num0 < 1 && c.u && c.u.torta && /^tort/.test(x.nomeParole || '')) unita = 'torta';
+      if (!unita && num0 !== null && num0 < 1 && c.u && c.u.torta && /^(tort|quiche|erbazz|pasqual)/.test(x.nomeParole || '')) unita = 'torta';
       if (!unita && num0 !== null && num0 < 1 && c.u && c.u.intero) unita = 'intero';
       const parolaMisura = g.misuraParola || x.misuraParola;
       if (parolaMisura) {

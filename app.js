@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.15-1325';
-  const NOVITA = 'Tortellini, ravioli e lasagne di carne non contano più anche una bistecca';
+  const VERSIONE = '2026.12.15-1538';
+  const NOVITA = 'La torta salata con i suoi ingredienti è una voce sola';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1105,6 +1105,51 @@
   // 15/12/2026, dalla sua copia: l'11/12 i «tortellini di carne» avevano anche una bistecca da 150 g, e i «biscotti dei morti»
   // del 12/12 erano frollini. Quelle due frasi si rileggono una volta; le voci toccate da lui restano.
   correggiUnaVolta('ripieni1512', new Set(['2026-12-11', '2026-12-12']), /tortellini di carne|biscotti dei morti/i, /^(tortellini|biscotti_morti)$/);
+  // 15/12/2026, sua segnalazione: la torta salata di oggi era mezza torta tipica (500 g) PIÙ gli ingredienti a parte. «Quella
+  // mezza torta salata probabilmente pesava intorno ai 400 grammi»: una voce sola da 400 g con le sue cose dentro. Le altre cose
+  // della stessa frase restano.
+  (function torta1512() {
+    if (stato.torta1512) return;
+    try {
+      const gruppi = new Map();
+      for (const v of stato.voci) if (v.gid && v.d === '2026-12-15' && !v.fisso && /tort[ae] (?:salat|rustic|pasqual|di verdur)|quiche|erbazzone/i.test(v.testo || '')) {
+        if (!gruppi.has(v.gid)) gruppi.set(v.gid, []);
+        gruppi.get(v.gid).push(v);
+      }
+      for (const [gid, voci] of gruppi) {
+        if (voci.some(v => v.cibo === 'torta_salata' && v.dentro)) continue;
+        const letta = A.analizza(voci[0].testo).voci.filter(x => !x.sconosciuto && x.g > 0);
+        const torta = voci.find(v => v.cibo === 'torta_salata');
+        let nuove = letta.filter(x => x.ricetta);
+        if (!nuove.length && !torta) continue;
+        let altre = letta.filter(x => !x.ricetta && x.cibo !== 'torta_salata');
+        if (!nuove.length) {
+          // la frase non dice chiaro cosa c'era dentro: valgono le voci senza quantità che erano finite accanto alla torta
+          const dentro = voci.filter(v => v !== torta && v.come === 'porzione' && /^(verdura|latticini|uova|salumi)$/.test((A.cibo(v.cibo) || {}).cat) || v.cibo === 'pasta_sfoglia');
+          const x = A.analizza('mezza torta salata ' + (dentro.length ? 'con dentro ' + dentro.map(v => A.cibo(v.cibo).s[0]).join(', ') : 'da 400 g')).voci[0];
+          if (!x || x.cibo !== 'torta_salata') continue;
+          nuove = [x];
+          altre = altre.filter(y => !dentro.some(v => v.cibo === y.cibo));
+        }
+        if (nuove.length === 1 && nuove[0].cibo === 'torta_salata') {
+          const x = A.ricalcola(nuove[0], 400);
+          nuove = [Object.assign(x, { come: 'ricetta', ricetta: x.ricetta || 'torta salata', quota: 0.5, intero: { g: 800, k: x.k * 2, come: 'ricetta', n: 800, unita: null, misura: 1 } })];
+        }
+        const parti = new Set(nuove.flatMap(x => [x.cibo].concat((x.dentro || []).map(y => y.cibo))).concat('torta_salata', 'pasta_sfoglia'));
+        const resta = altre.slice(), via = new Set();
+        for (const v of voci) {
+          const i = resta.findIndex(x => x.cibo === v.cibo);
+          if (i >= 0) { resta.splice(i, 1); continue; }
+          if (parti.has(v.cibo) || /^condimento_/.test(v.cibo) || (v.come === 'porzione' && !v.mano)) via.add(v.id);
+        }
+        const pasto = (torta || voci[0]).pasto, ora = voci[0].t || Date.now();
+        const pronte = nuove.map((x, i) => Object.assign(vocePronta(x, i, gid, '2026-12-15', ora, pasto, voci[0].testo), { toccata: true, aggiornataNo: A.VERSIONE }));
+        stato.voci = stato.voci.filter(v => !via.has(v.id)).concat(pronte);
+      }
+    } catch (e) { /* se qualcosa non va, la voce si corregge a mano */ }
+    stato.torta1512 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
@@ -1495,7 +1540,10 @@
       const riga = el('div', 'ricetta');
       const p = el('p');
       const nome = r.nome.replace(/^./, c => c.toUpperCase());
-      if (r.intera && quoteScelte[r.nome] === undefined) p.append('🥧 ', el('b', '', nome), ': ho contato la torta intera, con tutti gli ingredienti. Se ne hai mangiata una parte, toccala:');
+      if (r.composta) {
+        const tonda = QUOTE.some(([v]) => Math.abs(v - r.q) < 0.004);
+        p.append('🥧 ', el('b', '', nome), ': quello che hai detto è dentro la torta, non a parte. Conto ', el('b', '', (tonda ? quotaTesto(r.q) + ', ' : '') + n0(r.g) + ' g'), ' su ' + n0(r.tutta) + '.');
+      } else if (r.intera && quoteScelte[r.nome] === undefined) p.append('🥧 ', el('b', '', nome), ': ho contato la torta intera, con tutti gli ingredienti. Se ne hai mangiata una parte, toccala:');
       else {
         p.append('🥧 ', el('b', '', nome), ': conto ', el('b', '', quotaTesto(r.q)), ' di ogni ingrediente');
         if (r.fette && r.tot) p.append(' (' + r.fette + (r.fette === 1 ? ' fetta' : ' fette') + ' su ' + r.tot + ')');
