@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.15-1311';
-  const NOVITA = 'Si apre subito: prima restava ferma qualche secondo e Safari la chiudeva';
+  const VERSIONE = '2026.12.15-1325';
+  const NOVITA = 'Tortellini, ravioli e lasagne di carne non contano più anche una bistecca';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1102,6 +1102,9 @@
     stato.pasti1314 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
+  // 15/12/2026, dalla sua copia: l'11/12 i «tortellini di carne» avevano anche una bistecca da 150 g, e i «biscotti dei morti»
+  // del 12/12 erano frollini. Quelle due frasi si rileggono una volta; le voci toccate da lui restano.
+  correggiUnaVolta('ripieni1512', new Set(['2026-12-11', '2026-12-12']), /tortellini di carne|biscotti dei morti/i, /^(tortellini|biscotti_morti)$/);
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
@@ -3026,6 +3029,7 @@
     if (t.length) righe.push('Peso: media ' + g1(t[t.length - 1].m) + ' kg (ultimo ' + g1(t[t.length - 1].kg) + ' il ' + dataCorta(t[t.length - 1].d) + ')' + (r !== null ? ' · ritmo ' + (r >= 0 ? '+' : '') + nf2.format(r) + ' kg/sett' : ''));
     if (dsp.pronto) righe.push('Dispendio stimato: ' + n0(dsp.tdee) + ' kcal (28 giorni, ' + dsp.giorni + ' segnati, peso ' + (dsp.delta >= 0 ? '+' : '') + n1(dsp.delta) + ' kg) · proposta ' + n0(dsp.proposta) + ' kcal');
     else righe.push('Dispendio stimato: non ancora (' + dsp.giorni + ' giorni segnati e ' + dsp.pesi + ' pesate negli ultimi 28)');
+    righe.push('App: versione ' + VERSIONE + (avvioProtetto ? ', aperta leggera' : '') + (chiusure().length ? '' : ' · nessuna chiusura improvvisa annotata'));
     const ch = chiusure();
     if (ch.length) righe.push('App chiusa da Safari ' + ch.length + (ch.length === 1 ? ' volta' : ' volte') + ' (versione ' + VERSIONE + '): ' + ch.map(x => { const d = new Date(x.quando); return dataCorta(iso(d)) + ' ' + oraDi(x.quando) + ' dopo ' + x.dopo + ' s, fase «' + x.fase + '», v. ' + x.v; }).join(' · '));
     const ultimi = [];

@@ -383,6 +383,18 @@
       (m, b, n) => /[.,]/.test(n) ? ' ' + b + ' da ' + n + ' l' : ['20', '25', '33', '40', '50', '66', '75'].includes(n) ? ' ' + b + ' da ' + n + ' cl' : m);
     // «olio extravergine di oliva», «olio evo», «olio d'oliva» (09/12/2026): è l'olio, una parola sola («pasta con olio di
     // oliva e grana» contava 30 g di olive e perdeva il piatto)
+    // 15/12/2026, dalla sua copia: «200 grammi di tortellini di carne» contava anche una bistecca da 150 g. Dopo un piatto ripieno
+    // (o fatto con quella cosa) il ripieno è già nelle sue calorie e non è un secondo alimento. La zucca e il pesce nelle lasagne
+    // hanno voci loro; «panna e prosciutto» e «burro e salvia» sono condimenti e restano.
+    const CARNI = '(?:carne|manzo|vitello|maiale|macinato|brasato|stufato|arrosto|pollo|tacchino|selvaggina|cinghiale)';
+    const RIPIENO = '(?:' + CARNI + '|pesce|magro|salmone|gamberi|ricotta|prosciutto(?: crudo| cotto)?|mortadella|formaggio|formaggi|patate|funghi|spinaci|verdure|verdura|radicchio|carciofi|asparagi|erbette)';
+    const DI = '(?:di|del|della|al|alla|ai|alle|con ripieno di|ripien[oaie] di|ripien[oaie] con|con la|con dentro)';
+    t = t.replace(new RegExp(' (tortellin[io]|tortellon[ie]|tortell[io]|raviol[io]|raviolin[io]|ravioloni|agnolott[io]|cappellett[io]|cappellacci|anolin[io]|plin) ' + DI + ' ' +
+      RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?! (?:e|con) panna)(?= |$)', 'g'), (m, b) => ' ' + (/^tortell[io]$/.test(b) ? 'tortellini' : b));
+    t = t.replace(new RegExp(' (cannellon[ie]|lasagn[ae]) (?:' + DI + ' )?(?!(?:pesce|salmone|gamberi))' + RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?= |$)', 'g'), ' $1');
+    t = t.replace(new RegExp(' (arancin[aoie]|polpett[ae]|polpettin[ae]|polpetton[ie]|kebab|kebap|doner) (?:' + DI + ') (?:' + CARNI + '|tonno|pesce|melanzane|verdure|lenticchie|ceci|ricotta)(?= |$)', 'g'), ' $1');
+    t = t.replace(new RegExp(' ((?:peperon[ei]|zucchin[ae]|melanzan[ae]|pomodor[io]|cipoll[ae]|verdure) ripien[aeio]) (?:di|con|con la) (?:' + CARNI + '|riso|tonno)(?= |$)', 'g'), ' $1');
+    t = t.replace(/ gnocchi (?:di (?:patate|zucca|spinaci|ricotta)|alla romana)(?= |$)/g, ' gnocchi');
     // «bistecca di pesce spada», «bistecca di salmone», «bistecca di tacchino» (14/12/2026): contavano un manzo in più
     // («bistecca» è il manzo) più il pesce o la carne detta. Se dopo «bistecca di» c'è un altro animale, la bistecca è solo il
     // taglio: resta quell'animale (solo quelli della lista: «bistecca di roastbeef», sua frase vera, resta manzo; il tonno ha la sua voce).
