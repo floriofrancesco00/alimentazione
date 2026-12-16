@@ -120,6 +120,14 @@
     return tolti;
   }
 
+  // Libera la memoria del modello (serve al lettore delle foto). Mai mentre sta lavorando.
+  function libera() {
+    if (!lavoro || attese.size) return false;
+    try { lavoro.terminate(); } catch (e) { /* già fermo */ }
+    lavoro = null; pronto = null;
+    return true;
+  }
+
   // ---------------------------------------------------------------- registrazione
   let ultimo = null;   // l'ultimo audio registrato (16 kHz): serve al banco di prova per controllarlo
   // Va chiamata DENTRO il tocco sul bottone: sull'iPhone l'audio parte solo da un gesto.
@@ -341,6 +349,7 @@
     trascrivi,
     ascolta,
     cancellaModello,
+    libera,
     caricato: chiave => !!(pronto && pronto.chiave === chiave),
     nellaPagina: () => !!nellaPagina,   // vero se il worker non è partito e Whisper gira nella pagina
     forzaPagina: false,                 // per il banco di prova

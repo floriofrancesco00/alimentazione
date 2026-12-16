@@ -245,9 +245,14 @@
 
   // ------------------------------------------------------------------ i valori detti da lui (16/12/2026)
   // «barretta energetica 23 grammi di carboidrati»: aveva letto l'etichetta e voleva segnare quelli. L'app ci metteva una
-  // barretta ai cereali più un Red Bull di 23 g («energetica»). Ora i valori detti comandano sull'alimento che li precede;
-  // quello che non dice vale 0 (sua richiesta), e le calorie, se non le dice, si contano dai valori detti.
-  // Le proteine da sole restano la whey («latte con 30 g di proteine»), tranne dopo «da» o dopo una barretta.
+  // barretta ai cereali più un Red Bull di 23 g («energetica»). Ora comandano i valori detti, ma solo quando è chiaro che
+  // sono un'etichetta letta, se no si rompono frasi di tutti i giorni (16/12 pomeriggio: «2 scoop da 30 g di proteine»
+  // spariva, «yogurt greco 0 grammi di grassi» valeva 0 kcal):
+  //   - i carboidrati detti, o due valori insieme: quello che non dice vale 0 (sua richiesta);
+  //   - solo le proteine: contano solo dopo una barretta e cambiano le proteine, il resto resta (se no sono la whey);
+  //   - solo le calorie: dopo «da», o dopo una barretta;
+  //   - solo i grassi, o tutto zero («0 grassi»): è il tipo di prodotto, non si tocca niente.
+  // Vanno subito dopo l'alimento (dopo una barretta anche con la virgola); uno scoop o un misurino restano una quantità.
   const SEGNAPOSTO = 'abcdefgh';
   const MACRO = String.raw`\d+(?:\.\d+)? ?(?:g|gr|grammi) (?:di )?(?:carboidrati|carbo|carbs|proteine|grassi)`;
   const KCAL = String.raw`\d+(?:\.\d+)? ?(?:kcal|calorie|chilocalorie)`;
@@ -259,16 +264,19 @@
       const v = {};
       for (const x of valori.matchAll(new RegExp('(\\d+(?:\\.\\d+)?) ?(?:g |gr |grammi )?(?:di )?(carboidrati|carbo|carbs|proteine|grassi|kcal|calorie|chilocalorie)', 'g')))
         v[/^carb/.test(x[2]) ? 'c' : x[2] === 'proteine' ? 'p' : x[2] === 'grassi' ? 'gr' : 'k'] = parseFloat(x[1]);
-      const prima = tutto.slice(0, off);
-      if (v.c === undefined && v.gr === undefined) {
-        const barretta = /barrett[ae][^,.;]*$/.test(prima);
-        // solo proteine: la whey, salvo «da 20 g di proteine» o «barretta con 20 g di proteine»
-        if (v.k === undefined && !(conn === 'da' || barretta)) return m;
-        // solo calorie: «da 200 kcal», non «ho bruciato 300 calorie»
-        if (v.p === undefined && !(conn === 'da' || conn === 'con' || barretta)) return m;
-      }
-      if (/(bruciat|obiettivo|arrivat|total|consumat)[a-z]* (?:[a-z]+ ){0,3}$/.test(prima + ' ')) return m;
+      const quanti = Object.keys(v).length;
+      // «0 g di grassi»: descrive il prodotto. Si toglie, se no lo zero diventa il peso dell'alimento
+      if (Object.values(v).every(x => !x)) return v.k === undefined ? ' ' : m;
+      const prima = tutto.slice(0, off).trim();
+      if (!prima || /(^| )(scoops?|misurin[oi]|dos[ei]|cucchiai[a-z]*|bustin[ae]|polvere)$/.test(prima)) return m;
+      const barretta = /barrett[ae][^,.;+]*[ ,]*$/.test(prima);
+      const attaccato = barretta || !/(^| )([,.;+]|e|ed|poi|piu|ho|abbiamo|mangiato|preso|bevuto|fatto)$/.test(prima);
+      if (!attaccato) return m;
+      if (quanti === 1 && v.gr !== undefined) return ' ';
+      if (quanti === 1 && v.p !== undefined && !barretta) return m;
+      if (quanti === 1 && v.k !== undefined && !(conn === 'da' || barretta)) return m;
       v.ciascuno = conn === 'da';
+      v.detto = m.trim();
       detti.push(v);
       return ' zzvalori' + SEGNAPOSTO[detti.length - 1];
     });
@@ -280,17 +288,24 @@
       const m = voci[i];
       if (!/^detto_/.test(m.cibo || '')) continue;
       const d = detti[SEGNAPOSTO.indexOf(m.cibo.slice(6))];
-      const buono = w => w && !w.sconosciuto && !/^detto_/.test(w.cibo || '') && w.pasto === m.pasto && !w.detto;
-      const v = buono(voci[i - 1]) ? voci[i - 1] : buono(voci[i + 1]) ? voci[i + 1] : null;
+      const v = voci[i - 1];
+      // senza un alimento subito prima quello che ha detto non sparisce: resta come parte non capita
+      if (!d || !v || v.sconosciuto || v.detto || /^detto_/.test(v.cibo || '') || v.pasto !== m.pasto) {
+        Object.assign(m, { sconosciuto: true, parole: d ? d.detto : '', k: 0, p: 0, c: 0, gr: 0, g: 0 });
+        continue;
+      }
       voci.splice(i, 1); i--;
-      if (!v || !d) continue;
       // «due barrette da 23 g di carboidrati»: ognuna
       const n = d.ciascuno && v.come === 'pezzi' && v.n > 1 ? v.n : 1;
       const scritti = [];
       if (d.c !== undefined) scritti.push(r1(d.c * n) + ' g di carboidrati');
       if (d.p !== undefined) scritti.push(r1(d.p * n) + ' g di proteine');
       if (d.gr !== undefined) scritti.push(r1(d.gr * n) + ' g di grassi');
-      if (scritti.length) {
+      if (scritti.length === 1 && d.p !== undefined && d.k === undefined) {
+        // solo le proteine di una barretta: cambiano quelle, il resto dell'alimento resta
+        const p = r1(d.p * n);
+        Object.assign(v, { k: Math.round(Math.max(4 * p, v.k + 4 * (p - v.p))), p });
+      } else if (scritti.length) {
         const p = r1((d.p || 0) * n), c = r1((d.c || 0) * n), gr = r1((d.gr || 0) * n);
         Object.assign(v, { p, c, gr, fib: 0, k: Math.round(d.k !== undefined ? d.k * n : 4 * p + 4 * c + 9 * gr) });
       } else {
@@ -553,7 +568,7 @@
     const BRODO = String.raw`brodo(?: (?:di (pollo|carne|gallina|manzo|cappone|verdure|verdura)|(vegetale)))?`;
     // il minestrone (o la minestra di verdure) «col brodo»: il brodo è dentro
     t = t.replace(new RegExp(' (minestrone|minestra di verdure|zuppa di verdure) (?:con|col|in) (?:il )?' + BRODO + '(?= )', 'g'), ' $1');
-    t = t.replace(new RegExp(' (?:una )?(?:pastina|minestrina|minestra|stelline) (?:in|con|col|nel) (?:il )?' + BRODO + '(?: con (?:la |le |dei |delle )?(?:pastina|stelline|anellini|ditalini|pasta))?(?= )', 'g'),
+    t = t.replace(new RegExp(' (?:una )?(?:pastina|minestrina|minestra|stelline) (?:in|con|col|nel|al) (?:il )?' + BRODO + '(?: con (?:la |le |dei |delle )?(?:pastina|stelline|anellini|ditalini|pasta))?(?= )', 'g'),
       (m, b, veg) => ' pastina in brodo' + diChe(b || veg))
       .replace(new RegExp(' ' + BRODO + ' con (?:la |le |dei |delle )?(?:pastina|stelline|anellini|ditalini)(?= )', 'g'), (m, b, veg) => ' pastina in brodo' + diChe(b || veg))
       .replace(/ brodo(?: di (?:pollo|carne|gallina|manzo|cappone|verdure))? con (?:i |dei |qualche )?(tortellini|cappelletti|passatelli) /g, ' $1 in brodo ');
