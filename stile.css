@@ -142,10 +142,13 @@ body.con-foto .saluto { color: #ffd2b8; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8
 }
 
 /* ------------------------------------------------------------------ giorni */
-.giorni { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 10px; }
+/* 16/12/2026, Francesco: le frecce stanno SEMPRE ai due estremi e non si muovono, qualunque sia la scritta in mezzo (con la
+   scritta lunga si spostavano, e toccando in fretta finiva su «torna a oggi»). Colonne fisse e altezza fissa. */
+.giorni { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 10px; height: 44px; margin: 2px 0 10px; }
+.giorni .tasto-giorno { width: 48px; height: 44px; }
 .tasto-giorno { width: 44px; height: 38px; border: 0; border-radius: 12px; background: var(--riempi); font-size: 24px; line-height: 1; }
 .tasto-giorno:disabled { opacity: 0.3; }
-.giorno-nome { border: 0; background: none; font-weight: 700; font-size: 16px; padding: 8px 14px; min-width: 150px; border-radius: 12px; }
+.giorno-nome { border: 0; background: none; font-weight: 700; font-size: 16px; padding: 4px 14px; min-width: 150px; max-width: 100%; min-height: 38px; line-height: 1.15; justify-self: center; border-radius: 12px; }
 .giorno-nome.non-oggi { background: var(--kcal); color: #fff; font-size: 15px; }
 
 /* ------------------------------------------------------------------ la frase */

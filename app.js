@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.16-1414';
-  const NOVITA = 'Ricontrollo: sistemate le frasi che saltavano (scoop di proteine, 0 grassi) e protezioni perché l’app non si chiuda mentre legge una foto.';
+  const VERSIONE = '2026.12.16-1619';
+  const NOVITA = 'Le frecce dei giorni ora sono ferme ai due lati. Nel dettaglio di un piatto vedi le proteine di ogni ingrediente.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -478,7 +478,7 @@
     const o = oggi();
     const n = giornoDellaMassa(o);
     $('dataGiorno').textContent = dataLunga(o).replace(/^./, c => c.toUpperCase()) + (n ? ' · giorno ' + n + ' della massa' : '');
-    $('giornoNome').textContent = nomeGiorno(giornoVisto) + (giornoVisto !== o ? ' ' + dataCorta(giornoVisto) + ' · torna a oggi' : '');
+    $('giornoNome').textContent = nomeGiorno(giornoVisto) + (giornoVisto !== o ? (giornoVisto >= piu(o, -2) ? ' ' + dataCorta(giornoVisto) : '') + ' · torna a oggi' : '');
     $('giornoNome').classList.toggle('non-oggi', giornoVisto !== o);
     $('giornoDopo').disabled = giornoVisto >= o;
   }
@@ -1937,7 +1937,7 @@
       // la pizza coi condimenti (05/12/2026): i valori della voce intera e le parti
       const f = 100 / v.g;
       corpo.appendChild(el('p', 'nota', 'Valori stimati · per 100 g: ' + n0(v.k * f) + ' kcal · prot ' + g1(v.p * f) + ' · carb ' + g1(v.c * f) + ' · grassi ' + g1(v.gr * f)));
-      corpo.appendChild(el('p', 'nota', 'Dentro: ' + v.dentro.map(x => x.nome.toLowerCase() + ' ' + g1(x.g) + ' g (' + n0(x.k) + ' kcal)').join(', ') + '. Cambiando i grammi cambia tutto in proporzione.'));
+      corpo.appendChild(el('p', 'nota', 'Dentro: ' + v.dentro.map(x => x.nome.toLowerCase() + ' ' + g1(x.g) + ' g (' + n0(x.k) + ' kcal, prot ' + g1(x.p || 0) + ')').join(', ') + '. Cambiando i grammi cambia tutto in proporzione.'));
     } else corpo.appendChild(el('p', 'nota', (v.stima ? 'Valori stimati' : 'Valori USDA') + ' · per 100 g: ' + valori100(v.cibo)));
     const riga = el('div', 'grammi');
     const meno = tasto('', '−'), campo = el('input'), piuB = tasto('', '+');
