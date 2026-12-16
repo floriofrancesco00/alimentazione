@@ -3,7 +3,7 @@
    A ogni pubblicazione cambia VERSIONE, il telefono scarica i file nuovi e butta i vecchi. */
 importScripts('edizione.js');
 const PREFISSO = (self.EDIZIONE && self.EDIZIONE.cache) || 'alim-';
-const VERSIONE = '2026.12.15-2122';
+const VERSIONE = '2026.12.16-1350';
 const CACHE = PREFISSO + VERSIONE;
 const FILE = [
   './',
@@ -13,6 +13,7 @@ const FILE = [
   './cibi.js',
   './analizza.js',
   './etichetta.js',
+  './ocr-lavoro.js',
   './voce.js',
   './voce-lavoro.js',
   './suoni.js',
@@ -77,6 +78,7 @@ self.addEventListener('activate', evento => {
 const VOCE_CACHE = PREFISSO + 'voce-1';
 const LETTORE_CACHE = PREFISSO + 'lettore-1';   // il lettore dei codici a barre (1 MB): si tiene dal primo uso
 const ETICHETTA_CACHE = PREFISSO + 'etichetta-1';   // il lettore delle etichette (Tesseract, 8 MB): dal primo uso (05/12/2026)
+const OCR_CACHE = PREFISSO + 'ocr-1';   // il lettore delle foto (PaddleOCR, 38 MB): dal primo uso (16/12/2026)
 const VOCE_HOST = 'cdn.jsdelivr.net';
 
 // Intestazioni che rendono la pagina «isolata»: Whisper può usare più thread insieme (2,5-3 volte più veloce).
@@ -101,6 +103,11 @@ self.addEventListener('fetch', evento => {
   if (indirizzo.origin !== self.location.origin) return;
   if (indirizzo.pathname.includes('/lettore/') || indirizzo.pathname.includes('/etichetta/')) {
     evento.respondWith(caches.open(indirizzo.pathname.includes('/etichetta/') ? ETICHETTA_CACHE : LETTORE_CACHE).then(cache => cache.match(richiesta, { ignoreSearch: true }).then(trovata => trovata ? isolata(trovata) :
+      fetch(richiesta).then(risposta => { if (risposta.ok) cache.put(richiesta, risposta.clone()); return isolata(risposta); }))));
+    return;
+  }
+  if (indirizzo.pathname.includes('/ocr/')) {
+    evento.respondWith(caches.open(OCR_CACHE).then(cache => cache.match(richiesta, { ignoreSearch: true }).then(trovata => trovata ? isolata(trovata) :
       fetch(richiesta).then(risposta => { if (risposta.ok) cache.put(richiesta, risposta.clone()); return isolata(risposta); }))));
     return;
   }

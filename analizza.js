@@ -243,6 +243,67 @@
   ];
   const PASTI = ['colazione', 'pranzo', 'spuntino', 'cena', 'mezzanotte'];
 
+  // ------------------------------------------------------------------ i valori detti da lui (16/12/2026)
+  // «barretta energetica 23 grammi di carboidrati»: aveva letto l'etichetta e voleva segnare quelli. L'app ci metteva una
+  // barretta ai cereali più un Red Bull di 23 g («energetica»). Ora i valori detti comandano sull'alimento che li precede;
+  // quello che non dice vale 0 (sua richiesta), e le calorie, se non le dice, si contano dai valori detti.
+  // Le proteine da sole restano la whey («latte con 30 g di proteine»), tranne dopo «da» o dopo una barretta.
+  const SEGNAPOSTO = 'abcdefgh';
+  const MACRO = String.raw`\d+(?:\.\d+)? ?(?:g|gr|grammi) (?:di )?(?:carboidrati|carbo|carbs|proteine|grassi)`;
+  const KCAL = String.raw`\d+(?:\.\d+)? ?(?:kcal|calorie|chilocalorie)`;
+  function valoriDetti(t, detti) {
+    const uno = '(?:' + MACRO + '|' + KCAL + ')';
+    const gruppo = new RegExp(' (?:(?:che )?(?:ha|contiene|sono) |(da|con|di|per) )?(' + uno + '(?:(?: ,| e| ed| piu| \\+)? (?:di )?' + uno + ')*)(?= )', 'g');
+    return t.replace(gruppo, (m, conn, valori, off, tutto) => {
+      if (detti.length >= SEGNAPOSTO.length) return m;
+      const v = {};
+      for (const x of valori.matchAll(new RegExp('(\\d+(?:\\.\\d+)?) ?(?:g |gr |grammi )?(?:di )?(carboidrati|carbo|carbs|proteine|grassi|kcal|calorie|chilocalorie)', 'g')))
+        v[/^carb/.test(x[2]) ? 'c' : x[2] === 'proteine' ? 'p' : x[2] === 'grassi' ? 'gr' : 'k'] = parseFloat(x[1]);
+      const prima = tutto.slice(0, off);
+      if (v.c === undefined && v.gr === undefined) {
+        const barretta = /barrett[ae][^,.;]*$/.test(prima);
+        // solo proteine: la whey, salvo «da 20 g di proteine» o «barretta con 20 g di proteine»
+        if (v.k === undefined && !(conn === 'da' || barretta)) return m;
+        // solo calorie: «da 200 kcal», non «ho bruciato 300 calorie»
+        if (v.p === undefined && !(conn === 'da' || conn === 'con' || barretta)) return m;
+      }
+      if (/(bruciat|obiettivo|arrivat|total|consumat)[a-z]* (?:[a-z]+ ){0,3}$/.test(prima + ' ')) return m;
+      v.ciascuno = conn === 'da';
+      detti.push(v);
+      return ' zzvalori' + SEGNAPOSTO[detti.length - 1];
+    });
+  }
+  // il segnaposto si fonde nell'alimento che ha davanti (o, se la frase comincia coi valori, in quello dopo)
+  function applicaDetti(voci, detti) {
+    const r1 = x => Math.round(x * 10) / 10;
+    for (let i = 0; i < voci.length; i++) {
+      const m = voci[i];
+      if (!/^detto_/.test(m.cibo || '')) continue;
+      const d = detti[SEGNAPOSTO.indexOf(m.cibo.slice(6))];
+      const buono = w => w && !w.sconosciuto && !/^detto_/.test(w.cibo || '') && w.pasto === m.pasto && !w.detto;
+      const v = buono(voci[i - 1]) ? voci[i - 1] : buono(voci[i + 1]) ? voci[i + 1] : null;
+      voci.splice(i, 1); i--;
+      if (!v || !d) continue;
+      // «due barrette da 23 g di carboidrati»: ognuna
+      const n = d.ciascuno && v.come === 'pezzi' && v.n > 1 ? v.n : 1;
+      const scritti = [];
+      if (d.c !== undefined) scritti.push(r1(d.c * n) + ' g di carboidrati');
+      if (d.p !== undefined) scritti.push(r1(d.p * n) + ' g di proteine');
+      if (d.gr !== undefined) scritti.push(r1(d.gr * n) + ' g di grassi');
+      if (scritti.length) {
+        const p = r1((d.p || 0) * n), c = r1((d.c || 0) * n), gr = r1((d.gr || 0) * n);
+        Object.assign(v, { p, c, gr, fib: 0, k: Math.round(d.k !== undefined ? d.k * n : 4 * p + 4 * c + 9 * gr) });
+      } else {
+        const f = v.k > 0 ? d.k * n / v.k : 0;
+        scritti.push(Math.round(d.k * n) + ' kcal');
+        Object.assign(v, { k: Math.round(d.k * n), p: r1(v.p * f), c: r1(v.c * f), gr: r1(v.gr * f), fib: r1((v.fib || 0) * f) });
+      }
+      const nome = String(v.nome).replace(/\s*\(.*\)\s*$/, '');
+      Object.assign(v, { nome: nome + ' (' + scritti.join(', ').replace(/\./g, ',') + ')', stima: false, detto: true, dentro: undefined });
+    }
+    return voci;
+  }
+
   // ------------------------------------------------------------------ l'indice degli alimenti
   let CIBI = [], PER_ID = {}, INDICE = new Map(), SINGOLE = new Map(), FRASI_SEP = [], SEP_PER_PRIMA = new Map(), MAX_LUNG = 1;
   let PORZ_MIE = {};   // { 'pasta': 120, 'pasta|piatto': 120 }: le porzioni corrette a mano
@@ -306,6 +367,12 @@
     for (const im of extra.imparati || []) {
       const c = PER_ID[im.cibo];
       if (c) metti(im.parole, c, false, true);
+    }
+    // i segnaposto dei valori detti da lui (`valoriDetti`): non sono alimenti, non escono nelle ricerche
+    for (const l of SEGNAPOSTO) {
+      const c = { id: 'detto_' + l, n: 'zzvalori' + l, k: 0, p: 0, c: 0, g: 0, d: 1 };
+      PER_ID[c.id] = c;
+      metti(c.n, c, false);
     }
     FRASI_SEP.sort((a, b) => b.parole.length - a.parole.length);
     // gli stessi nomi, nello stesso ordine, divisi per la prima parola: leggendo una frase si guardano solo quelli che possono andare
@@ -480,8 +547,19 @@
     // (orzo 80 g + farro 80 g crudi, 552 kcal) o piatti a parte. Diventano «con», e la zuppa li assorbe. Resta una
     // ricetta di casa solo se gli ingredienti hanno i grammi («zuppa fatta con 200 g di lenticchie e 100 g di farro»).
     // «minestra in brodo con la pastina», «brodo di pollo con i tortellini»: il piatto che c'è già
-    t = t.replace(/ (?:una )?minestr(?:a|ina) in brodo(?: con (?:la |le |dei |delle )?(?:pastina|stelline|anellini|ditalini|pasta))? /g, ' pastina in brodo ')
+    // 16/12/2026, la sua «minestra con brodo di pollo, mezza cipolla, mezza carota» era minestrone più brodo in due voci:
+    // era la pastina in brodo. «Pastina», «minestrina», «minestra» col brodo (di pollo, di carne, vegetale) è un piatto solo
+    const diChe = b => !b ? '' : /pollo|gallina|cappone/.test(b) ? ' di pollo' : /carne|manzo/.test(b) ? ' di carne' : ' di verdure';
+    const BRODO = String.raw`brodo(?: (?:di (pollo|carne|gallina|manzo|cappone|verdure|verdura)|(vegetale)))?`;
+    // il minestrone (o la minestra di verdure) «col brodo»: il brodo è dentro
+    t = t.replace(new RegExp(' (minestrone|minestra di verdure|zuppa di verdure) (?:con|col|in) (?:il )?' + BRODO + '(?= )', 'g'), ' $1');
+    t = t.replace(new RegExp(' (?:una )?(?:pastina|minestrina|minestra|stelline) (?:in|con|col|nel) (?:il )?' + BRODO + '(?: con (?:la |le |dei |delle )?(?:pastina|stelline|anellini|ditalini|pasta))?(?= )', 'g'),
+      (m, b, veg) => ' pastina in brodo' + diChe(b || veg))
+      .replace(new RegExp(' ' + BRODO + ' con (?:la |le |dei |delle )?(?:pastina|stelline|anellini|ditalini)(?= )', 'g'), (m, b, veg) => ' pastina in brodo' + diChe(b || veg))
       .replace(/ brodo(?: di (?:pollo|carne|gallina|manzo|cappone|verdure))? con (?:i |dei |qualche )?(tortellini|cappelletti|passatelli) /g, ' $1 in brodo ');
+    // «pastina in brodo di pollo con 150 grammi di pasta»: quei grammi sono la pasta del piatto, non un ingrediente che
+    // il piatto si mangia senza contarlo (restavano i 40 g della ricetta)
+    t = t.replace(/ (pastina in brodo(?: di (?:pollo|carne|verdure))?) con (?=\d+(?:\.\d+)? ?(?:g|gr|grammi) (?:di )?(?:pasta|pastina)(?= |$))/g, ' $1 , ');
     t = t.replace(new RegExp(' (' + ZUPPA_TESTA + '|' + INSALATA_TESTA + ')((?: (?:da |di )?\\d+(?:[.,]\\d+)? ?(?:g|gr|grammi|ml))?)(?: ,)? (?:che )?(?:(?:era|erano|e|sono) )?' +
       '(a base di|con dentro|(?:fatt|preparat|compost|realizzat|cucinat)[aoie] (?:con|di|da|a base di)|di|d|ai|al|alla|alle|allo)(?= )', 'g'), (m, z, q, conn, off, tutto) => {
       const insalata = /^insalat/.test(z);
@@ -538,6 +616,8 @@
     t = t.replace(/ primo sale /g, ' primosale ');   // il formaggio, non «per primo» + sale (03/12/2026)
     t = t.replace(new RegExp(' (?:(?:verso|per|tipo|circa|intorno|fino|dopo|prima) )?(?:alle|dalle|ore) ' + ORA_DETTA, 'g'), ' ')
       .replace(new RegExp(' (?:verso|per|tipo|circa|intorno a|intorno|fino a|dopo|prima de) le ' + ORA_DETTA, 'g'), ' ');   // «caffè amaro» non è l'amaro (il liquore)
+    const detti = [];
+    t = valoriDetti(t, detti);   // prima delle unità col peso: «due barrette da 23 g di carboidrati» non sono 46 g di barrette
     t = unitaConPeso(t);
     t = eMezzo(t);
 
@@ -1160,6 +1240,27 @@
         stima: true, dentro: parti, testo: [b.testo, s.testo].filter(Boolean).join(' con ') });
       voci.splice(i + 1, 1);
     }
+    // ---------------------------------------------------------------- la pastina in brodo (16/12/2026)
+    // I grammi sono la pasta cruda, come per ogni piatto di pasta, anche detti in fondo («pastina in brodo di pollo con
+    // cipolla e carota, 150 grammi di pasta»). Sopra i 200 g detti sul piatto è il peso della scodella.
+    for (let i = 0; i < voci.length; i++) {
+      const v = voci[i], c = PER_ID[v.cibo];
+      if (!c || !c.ric || !/^pastina_brodo/.test(v.cibo)) continue;
+      const t = (v.testo || '').toLowerCase();
+      let crudi = v.come === 'peso' && v.g <= 200 && !/\bcott[aoie]|\bpront[aoie]|avanz/.test(t) ? v.g : null;
+      if (crudi === null && v.come !== 'peso') {
+        const j = voci.findIndex(w => w !== v && w.cibo === 'pasta' && w.pasto === v.pasto && (w.come === 'peso' || w.come === 'grammi') && w.g <= 250);
+        if (j >= 0) { crudi = voci[j].g; v.testo = v.testo + ', ' + voci[j].testo; voci.splice(j, 1); if (j < i) i--; }
+      }
+      if (crudi === null) continue;
+      const r1 = x => Math.round(x * 10) / 10;
+      const dentro = c.ric.map(([id, g], n) => { const ci = PER_ID[id], gg = n === 0 ? crudi : g, q = gg / 100;
+        return { cibo: id, nome: ci.n, g: r1(gg), k: Math.round(ci.k * q), p: r1(ci.p * q), c: r1(ci.c * q), gr: r1(ci.g * q), fib: r1((ci.fib || 0) * q) }; });
+      const somma = k => dentro.reduce((s, x) => s + (x[k] || 0), 0);
+      Object.assign(v, { nome: c.n + ' (' + Math.round(crudi) + ' g di pasta cruda)', g: r1(somma('g')), n: r1(somma('g')), come: 'peso', k: Math.round(somma('k')),
+        p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')), stima: true, dentro });
+    }
+    applicaDetti(voci, detti);
     // «cena al McDonald: big mac e crispy»: il McDonald's è il posto, non un panino in più (resta solo se non dice altro)
     for (const v of voci.slice()) {
       const t = (v.testo || '').trim();
@@ -1660,7 +1761,8 @@
   function scalaPiatti(voci) {
     for (const d of voci) {
       const cd = PER_ID[d.cibo];
-      if (!cd || !cd.ric || d.scalato) continue;
+      // (non la pastina in brodo: i grammi di pasta non moltiplicano il brodo, li mette a posto la sua regola più sotto)
+      if (!cd || !cd.ric || d.scalato || /^pastina_brodo/.test(d.cibo)) continue;
       for (const v of voci) {
         if (v === d || v.sconosciuto || v.via) continue;
         const ing = cd.ric.find(([id]) => id === v.cibo || (PER_ID[v.cibo] && (PER_ID[v.cibo].crudo === id)));
@@ -1997,11 +2099,12 @@
 
   // Ricalcola una voce con grammi nuovi (la pagina, quando si corregge)
   function ricalcola(voce, grammi) {
-    // una pizza coi condimenti (`dentro`, 05/12/2026): si scala tutta, parti comprese
-    if (voce.dentro && voce.dentro.length && voce.g > 0) {
+    // una pizza coi condimenti (`dentro`, 05/12/2026): si scala tutta, parti comprese. Anche una voce coi valori detti da
+    // lui (16/12/2026): se cambia i grammi si scalano i suoi numeri, non si torna a quelli dell'app
+    if ((voce.dentro && voce.dentro.length || voce.detto) && voce.g > 0) {
       const f = grammi / voce.g, r1 = x => Math.round((x || 0) * f * 10) / 10;
       const scala = x => Object.assign({}, x, { g: r1(x.g), k: Math.round((x.k || 0) * f), p: r1(x.p), c: r1(x.c), gr: r1(x.gr), fib: r1(x.fib) });
-      return Object.assign(scala(voce), { g: Math.round(grammi * 10) / 10, dentro: voce.dentro.map(scala), come: 'peso' });
+      return Object.assign(scala(voce), { g: Math.round(grammi * 10) / 10, dentro: voce.dentro ? voce.dentro.map(scala) : undefined, come: 'peso' });
     }
     const c = PER_ID[voce.cibo];
     if (!c) return voce;

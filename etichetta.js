@@ -516,6 +516,260 @@
     return Math.abs(macro - v.k) <= Math.max(20, 0.12 * v.k);
   }
 
+  // ---------------------------------------------------------------- il testo pulito (16/12/2026)
+  // Col lettore nuovo (ocr-lavoro.js) il testo è quasi sempre giusto, virgole comprese: non serve più indovinare.
+  // Si va in ordine: la parola del campo, poi il primo numero prima della parola successiva (la colonna dei 100 g).
+  // Vale per le tabelle a colonne e per le etichette scritte di fila («Grassi 31,6 g, di cui…»).
+  const PAROLE_CAMPO = [
+    ['g', String.raw`grass[ioe]|gras[sh]?es|grasimi|graisses|lipid[ie]s?|\bfat\b|matieres grasses|\bfett\b`],
+    ['c', String.raw`carboidrat[io]|carbohydrat\w*|carbo-?hydrates?|glucid[ies]+|kohlenhydrate|hidratos`],
+    ['p', String.raw`protei?n[aei]s?\b|proteines?\b|protidi|eiwei\w*`],
+    ['fib', String.raw`fibr[aei]s?\b|fibres?\b|fib[er]{2}\b|fiber\b|ballaststoffe`],
+    ['sale', String.raw`\bsale\b|\bsalt\b|\bsel\b|\bsalz\b`],
+    // le righe sotto («di cui…»): chiudono il campo di prima, e il loro numero non è di nessuno
+    ['sotto', String.raw`di cui|of which|\bdont\b|saturi|saturates|satures|insatur|monoins|polins|polioli|zuccheri|sucres|sugars?\b|amido|sodio|vitamin\w*|calcio|magnesio|ferro\b|potassio|fosforo`],
+    ['en', String.raw`energ\w*|kcal|\bkj\b`],
+  ];
+
+  function leggiPulito(testo) {
+    let t = piatto(testo)
+      .replace(/(^|[^a-z])(?:ll|ii|il|li)\s?g(?![a-z])/g, '$111g')          // «llg» → 11g
+      .replace(/(^|[^a-z0-9.,])o\s?g(?![a-z])/g, '$10g')                    // «og» → 0g
+      .replace(/(\d)[o](?=[.,\d])/g, '$10')
+      .replace(/(\d)\s*([.,])\s+(\d)(?=\s?g\b)/g, '$1$2$3');                // «7, 4g»
+    const tutte = new RegExp(PAROLE_CAMPO.map(([, r]) => '(' + r + ')').join('|'), 'g');
+    const trovate = [];
+    let m;
+    while ((m = tutte.exec(t))) {
+      const campo = PAROLE_CAMPO[m.slice(1).findIndex(x => x !== undefined)][0];
+      trovate.push({ campo, i: m.index, fine: m.index + m[0].length });
+    }
+    // «acidi grassi», «grassi saturi»: è la riga sotto, non i grassi
+    for (let j = 0; j < trovate.length; j++) {
+      const x = trovate[j];
+      if (x.campo !== 'g') continue;
+      if (/(acidi|fatty acids|di cui|dont|of which)\s*\S{0,6}$/.test(t.slice(Math.max(0, x.i - 22), x.i)) ||
+          /^\S{0,3}\s*(satur|insatur|monoins|polins)/.test(t.slice(x.fine, x.fine + 16))) x.campo = 'sotto';
+    }
+    const numeri = (da, a) => {
+      const out = [], re = /(<\s*)?(\d{1,4}(?:[.,]\d{1,2})?)(?![\d])\s*(kcal|kj|mg|mcg|µg|ml|%|g\b)?/g;
+      const pezzo = t.slice(da, a);
+      let n;
+      while ((n = re.exec(pezzo))) {
+        const u = n[3] || '';
+        if (u && u !== 'g') continue;
+        let v = val(n[2]);
+        if (v === 100 && /(per|su|ogni|\/)\s*$/.test(pezzo.slice(0, n.index))) continue;    // «per 100 g»
+        if (!u && v > 100 && /9$/.test(n[2])) v = val(n[2].slice(0, -1));                   // «129» = 12 g
+        if (v > 100) continue;
+        if (n[1]) v = v / 2;
+        out.push(v);
+      }
+      return out;
+    };
+    const ris = { p: null, c: null, g: null, fib: null, sale: null, k: null };
+    const colonne = {};
+    for (const campo of ['p', 'c', 'g', 'fib', 'sale']) {
+      for (let j = 0; j < trovate.length && ris[campo] === null; j++) {
+        if (trovate[j].campo !== campo) continue;
+        // fino alla parola di un altro campo («Grassi - Matières grasses 4,6g»: le due parole sono lo stesso campo)
+        let k = j + 1;
+        while (k < trovate.length && trovate[k].campo === campo) k++;
+        const nn = numeri(trovate[j].fine, k < trovate.length ? trovate[k].i : t.length);
+        if (nn.length) { ris[campo] = nn[0]; colonne[campo] = nn; }
+      }
+    }
+    // le calorie: i numeri con «kcal», le coppie «1612/383», i kJ divisi per 4,184
+    const candK = [];
+    for (const x of t.matchAll(/(\d{1,4}(?:[.,]\d)?)\s*kcal/g)) candK.push({ v: val(x[1]), peso: 0 });
+    for (const x of t.matchAll(/(\d{2,4})\s*(?:kj)?\s*[\/\-–|]\s*(\d{1,4})/g)) {
+      const a = +x[1], b = +x[2];
+      if (b > 0 && Math.abs(a / b - 4.184) < 0.15) candK.push({ v: b, peso: -1 });
+    }
+    for (const x of t.matchAll(/(\d{2,4})\s*kj/g)) candK.push({ v: Math.round(+x[1] / 4.184), peso: 2 });
+    const completi = ris.p !== null && ris.c !== null && ris.g !== null;
+    const macro = completi ? 4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * (ris.fib || 0) : null;
+    const buoni = candK.filter(x => x.v > 0 && x.v <= 900);
+    if (buoni.length) {
+      buoni.forEach((x, n) => { x.costo = macro === null ? x.peso * 10 + n : Math.abs(x.v - macro) + x.peso; });
+      buoni.sort((a, b) => a.costo - b.costo);
+      ris.k = Math.round(buoni[0].v);
+    }
+    ris.colonne = colonne;
+    return ris;
+  }
+
+  // La stessa cosa guardando dove stanno le parole (le bottiglie curve e le confezioni storte spostano i numeri nella
+  // riga sbagliata): ogni numero va all'etichetta più vicina in altezza fra quelle alla sua sinistra; per ogni campo
+  // vale il primo da sinistra, che è la colonna dei 100 g.
+  // una parola lunga con una o due lettere sbagliate («Prcteine», «abdrat»): si riconosce lo stesso
+  const NOMI = [['p', 'proteine'], ['c', 'carboidrati'], ['g', 'grassi'], ['fib', 'fibre']];
+  function distanza(a, b) {
+    let prima = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const ora = [i];
+      for (let j = 1; j <= b.length; j++) ora[j] = Math.min(prima[j] + 1, ora[j - 1] + 1, prima[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prima = ora;
+    }
+    return prima[b.length];
+  }
+  function quasiCampo(t) {
+    for (const w of t.split(/[^a-z]+/)) {
+      if (w.length < 6) continue;
+      for (const [campo, n] of NOMI) if (w[0] !== 's' && distanza(w, n) <= (n.length >= 8 ? 2 : 1)) return campo;
+    }
+    return null;
+  }
+  // «kca!», «kcai», «kca1»: sono kcal
+  const kcalPulito = t => t.replace(/kc[a4][l1i!|)\]]/g, 'kcal');
+
+  function leggiPosizioni(parole, pendenza) {
+    const s = pendenza || 0;
+    const etichette = [], valori = [];
+    const re = new RegExp(PAROLE_CAMPO.filter(([c]) => c !== 'sotto').map(([c, r]) => '(?<' + c + '>' + r + ')').join('|'));
+    for (const w of parole || []) {
+      const t = piatto(w.t).replace(/(^|[^a-z])(?:ll|ii|il|li)\s?g(?![a-z])/g, '$111g').replace(/^o\s?g\b/, '0g').trim();
+      const x = (w.x0 + w.x1) / 2, y = (w.y0 + w.y1) / 2 - s * x, h = w.y1 - w.y0;
+      if (/^[<(]?\s*\d/.test(t)) { valori.push({ t, x0: w.x0, x, y, h }); continue; }
+      const m = t.match(re), sotto = /di ?cui|of which|\bdont|satur|zuccher|sucres|sugar|polio|insatur|monoins/.test(t);
+      const quasi = m || sotto ? null : quasiCampo(t);
+      if (!m && !sotto && !quasi) continue;
+      const campo = sotto ? 'sotto' : quasi || Object.keys(m.groups).find(k => m.groups[k] !== undefined);
+      etichette.push({ campo, x0: w.x0, x, y, h });
+      const resto = m && !sotto ? t.slice(m.index + m[0].length) : '';       // «Proteine 40 g» in un pezzo solo
+      const nel = resto.match(/(?:^|[^\d])(\d{1,3}(?:[.,]\d{1,2})?)\s*g\b/);
+      if (nel) valori.push({ t: nel[1] + 'g', x0: w.x1, x: w.x1, y, h, di: etichette[etichette.length - 1] });
+    }
+    const perCampo = {};
+    for (const v of valori) {
+      let meglio = v.di || null;
+      if (!meglio) for (const e of etichette) {
+        if (e.x0 >= v.x0) continue;
+        const d = Math.abs(e.y - v.y);
+        if (d < 1.1 * Math.max(e.h, v.h) && (!meglio || d < meglio.d)) meglio = { e, d };
+      }
+      if (!meglio) continue;
+      const campo = (meglio.e || meglio).campo;
+      (perCampo[campo] = perCampo[campo] || []).push(v);
+    }
+    const ris = { p: null, c: null, g: null, fib: null, sale: null, colonne: {}, k: [] };
+    for (const campo of ['p', 'c', 'g', 'fib', 'sale']) {
+      const nn = [];
+      for (const v of (perCampo[campo] || []).sort((a, b) => a.x0 - b.x0)) {
+        const m = v.t.match(/^[(]?\s*(<\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(.*)$/);
+        if (!m || /^(%|mg|mcg|µg|kj|kcal|ml|x)/.test(m[3])) continue;
+        let n = val(m[2]);
+        if (n === 100 && /^(g|ml)?$/.test(m[3].trim())) continue;
+        if (!m[3] && n > 100 && /9$/.test(m[2])) n = val(m[2].slice(0, -1));
+        if (n <= 100) nn.push(m[1] ? n / 2 : n);
+      }
+      if (nn.length) { ris[campo] = nn[0]; ris.colonne[campo] = nn; }
+    }
+    // le calorie: tutti i «kcal», prima quelli più a sinistra
+    for (const w of (parole || []).slice().sort((a, b) => a.x0 - b.x0)) {
+      const t = kcalPulito(piatto(w.t));
+      for (const m of t.matchAll(/(\d{1,4}(?:[.,]\d)?)\s*kcal/g)) ris.k.push(val(m[1]));
+      for (const m of t.matchAll(/(\d{2,4})\s*(?:kj)?\s*\/\s*(\d{1,4})/g)) if (Math.abs(+m[1] / +m[2] - 4.184) < 0.15) ris.k.push(+m[2]);
+      if (/^kcal$/.test(t.trim())) {      // «383» e «kcal» in due pezzi
+        const v = valori.filter(v => v.x0 < w.x0 && Math.abs(v.y - ((w.y0 + w.y1) / 2 - s * (w.x0 + w.x1) / 2)) < v.h * 0.7).sort((a, b) => b.x0 - a.x0)[0];
+        const m = v && v.t.match(/(\d{1,3}(?:[.,]\d)?)\s*$/);
+        if (m) ris.k.push(val(m[1]));
+      }
+    }
+    ris.k = ris.k.filter(v => v !== 2000 && v !== 8400);
+    return ris;
+  }
+
+  // Il risultato finale dalle parole del lettore nuovo. Tre modi di leggere le stesse parole (per posizione, per riga,
+  // e il vecchio interprete): vince la combinazione in cui le calorie tornano coi macro; se non torna, va in giallo.
+  // Se i conti non tornano, si prova a «ruotare» un po' le righe (barattoli e confezioni in prospettiva: le etichette a
+  // sinistra stanno più in alto dei loro numeri), e si tiene la pendenza con cui tornano.
+  function leggiChiara(parole) {
+    const testo = kcalPulito(righeDaParole(parole).join('\n'));
+    const r = leggiPulito(testo), b = leggiTabella([{ testo, parole: [] }]);
+    let meglio = null;
+    for (const s of [0, -0.025, 0.025, -0.05, 0.05, -0.075, 0.075, -0.1, 0.1]) {
+      const x = componi(leggiPosizioni(parole, s), r, b);
+      x.voto = (x.torna ? 0 : x.tornano ? 1 : 10) + (4 - x.trovati) * 5 + x.incerti.length + Math.abs(s) * 10;
+      if (!meglio || x.voto < meglio.voto) meglio = x;
+      if (meglio.torna) break;
+    }
+    meglio.testo = testo;
+    // «1,5 L ℮», «310 g e»: il peso della confezione scritto da solo, in un pezzo suo
+    if (!meglio.netto) for (const w of parole) {
+      const m = piatto(w.t).replace(/\s+/g, '').match(/^(\d{1,4}(?:[.,]\d{1,2})?)(kg|g|ml|cl|l)[e℮]$/) || piatto(w.t).match(/(?:^|\s)(\d[.,]\d{1,2}) ?(l)(?=$|\s|[e℮])/);      // «1,5 L» da solo
+      if (m) { const n = val(m[1]) * (m[2] === 'kg' || m[2] === 'l' ? 1000 : m[2] === 'cl' ? 10 : 1); if (n >= 10 && n <= 10000) { meglio.netto = n; break; } }
+    }
+    return meglio;
+  }
+
+  function componi(a, r, b) {
+    const scelte = (x, vecchio) => {
+      const out = [];
+      const metti = (v, costo, da) => { if (v !== null && v !== undefined && !out.some(o => o.v === v)) out.push({ v, costo, da }); };
+      metti(a[x], 0, 'posizione'); metti(r[x], 2, 'riga'); metti(vecchio, 7, 'vecchio');
+      return out.length ? out : [null];
+    };
+    const ks = a.k.concat(r.k !== null ? [r.k] : []).filter(v => v > 0 && v <= 900);
+    if (!ks.length && b.k !== null && !b.ricavati.includes('k')) ks.push(b.k);
+    const tol = k => Math.max(8, 0.08 * k);
+    let meglio = null;
+    for (const p of scelte('p', b.ricavati.includes('p') ? null : b.p)) for (const c of scelte('c', b.ricavati.includes('c') ? null : b.c))
+      for (const g of scelte('g', b.ricavati.includes('g') ? null : b.g)) for (const f of scelte('fib', b.incerti.includes('fib') ? null : b.fib)) {
+        const pieni = p && c && g;
+        const macro = pieni ? 4 * p.v + 4 * c.v + 9 * g.v + 2 * (f ? f.v : 0) : null;
+        let k = ks.length ? Math.round(ks[0]) : null, errore = 0;
+        if (pieni && ks.length) {
+          let min = Infinity;
+          ks.forEach((v, n) => {
+            let R = v - macro;
+            if (!f && R > 0) R = Math.max(0, R - 16);      // la fibra che non si vede
+            const e = Math.max(0, Math.abs(R) - tol(v)) + Math.abs(v - macro) * 0.1 + n;
+            if (e < min) { min = e; k = Math.round(v); errore = e; }
+          });
+        }
+        const somma = (p ? p.v : 0) + (c ? c.v : 0) + (g ? g.v : 0) + (f ? f.v : 0);
+        const costo = errore + [p, c, g, f].reduce((s, o) => s + (o ? o.costo : 0), 0) + (somma > 103 ? 1000 : 0) + (f ? 0 : 1);
+        if (!meglio || costo < meglio.costo) meglio = { costo, p, c, g, f, k };
+      }
+    const val1 = o => o ? o.v : null;
+    const ris = { k: meglio.k, kj: b.kj, p: val1(meglio.p), c: val1(meglio.c), g: val1(meglio.g), fib: val1(meglio.f),
+      sale: a.sale !== null ? a.sale : r.sale, porzione: b.porzione, netto: b.netto, nome: b.nome, incerti: [], ricavati: [] };
+    if (ris.k === null && ris.p !== null && ris.c !== null && ris.g !== null) {
+      ris.k = Math.round(4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * (ris.fib || 0)); ris.ricavati.push('k');
+    }
+    ris.trovati = ['k', 'p', 'c', 'g'].filter(x => ris[x] !== null).length;
+    let tornano = ris.trovati === 4 && !ris.ricavati.length && (ris.p + ris.c + ris.g + (ris.fib || 0)) <= 103;
+    if (tornano) {
+      let R = ris.k - (4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * (ris.fib || 0));
+      if (ris.fib === null && R > 0) R = Math.max(0, R - 16);
+      tornano = Math.abs(R) <= tol(ris.k);
+    }
+    for (const x of ['p', 'c', 'g']) {
+      const o = meglio[x];
+      let dubbio = !o || o.da === 'vecchio';
+      // la colonna della porzione, se c'è, deve dire la stessa cosa
+      const nn = a.colonne[x];
+      let conferma = false;
+      if (o && ris.porzione && ris.porzione !== 100 && nn && nn.length > 1 && o.v === nn[0]) {
+        const atteso = o.v * ris.porzione / 100;
+        conferma = Math.abs(nn[1] - atteso) <= Math.max(0.3, 0.1 * atteso);
+        if (Math.abs(nn[1] - atteso) > Math.max(0.6, 0.15 * atteso)) dubbio = true;
+      }
+      // i due modi di leggere dicono cose diverse: lo guarda lui, a meno che la porzione lo confermi
+      if (o && !conferma && a[x] !== null && r[x] !== null && a[x] !== r[x] && Math.abs(a[x] - r[x]) * (x === 'g' ? 9 : 4) > 6) dubbio = true;
+      if (dubbio) ris.incerti.push(x);
+    }
+    for (const x of ['k', 'p', 'c', 'g']) if ((ris[x] === null || !tornano) && !ris.incerti.includes(x)) ris.incerti.push(x);
+    if (ris.fib === null) ris.incerti.push('fib');
+    // le calorie che fanno tornare i conti non sono quelle della prima colonna: forse si sono presi i numeri della
+    // porzione o di un altro prodotto accanto, lo guarda lui
+    if (tornano && ks.length && Math.abs(ris.k - ks[0]) > 0.1 * ks[0]) tornano = false;
+    ris.tornano = tornano;
+    ris.torna = tornano && ['k', 'p', 'c', 'g'].every(x => !ris.incerti.includes(x));
+    return ris;
+  }
+
   // le parole che dicono «qui c'è la tabella»
   // (non «carbonato» né «zucchero» degli ingredienti: tiravano il ritaglio fuori dalla tabella)
   const CHIAVE = /^(energ|nergia|valore|grass[ie]|[gcq]ras[sg]|ca[rt]b[o0]i|[gc]atb[o0]|b[o0]idr|protei|prot[eé]in|fibr[ea]|dichiaraz|ichiaraz|informaz|nutriz|utriz|kcal)/;
@@ -575,7 +829,7 @@
     return out;
   }
 
-  const E = { leggiTabella, righeTabella, controlla, riquadroTabella, paroleChiave, righeDaParole, letture, gettoni, pulisci, candidatiDi };
+  const E = { leggiTabella, leggiChiara, leggiPulito, leggiPosizioni, righeTabella, controlla, riquadroTabella, paroleChiave, righeDaParole, letture, gettoni, pulisci, candidatiDi };
   if (typeof module !== 'undefined' && module.exports) module.exports = E;
   radice.Etichetta = E;
 })(typeof self !== 'undefined' ? self : this);
