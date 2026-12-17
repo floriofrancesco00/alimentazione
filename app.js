@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.17-1852';
-  const NOVITA = 'Hamburger, bistecche, polpette e macinati di ogni animale; corretti doppi conteggi e grammi persi; un centinaio di cibi nuovi; copie di sicurezza nel menù';
+  const VERSIONE = '2026.12.17-1914';
+  const NOVITA = 'Il minestrone si calcola con quello che c’è dentro: «800 g di minestrone con ceci, patate e carote» divide i grammi fra gli ingredienti, in una voce sola. «Menu Big Mac» conta anche patatine e bibita (medie, se non dici altro).';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1287,6 +1287,9 @@
     stato.coniglio1612 = true;
     scrivi(); riletture.clear(); aggiornate.clear();
   })();
+  // 17/12/2026 sera, sua richiesta: il minestrone con ceci, patate, cipolla, aglio e carote valeva come uno qualsiasi. Se
+  // l'aveva già salvato si rilegge una volta, diviso fra quello che c'era dentro.
+  correggiUnaVolta('minestrone1712', new Set(['2026-12-17']), /minestr|zupp|vellutat/i, /^$/);
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
@@ -1417,6 +1420,9 @@
       dett.textContent = descriviQuanto(v) + ' · prot ' + g1(v.p) + ' · carb ' + g1(v.c) + ' · grassi ' + g1(v.gr);
       const da = v.pezzo !== undefined ? v.pezzo : (nuova === 'anteprima' ? v.testo : '');
       if (da) li.appendChild(el('span', 'voce-da', '«' + estratto(da, v) + '»'));
+      // il minestrone diviso fra le cose che ha detto (17/12/2026): si vede quanto ne conta di ognuna
+      if (v.dentro && v.dentro.length && /^(minestrone|zuppa|vellutata)/.test(v.cibo))
+        li.appendChild(el('span', 'voce-dett voce-parti', v.dentro.map(x => x.nome.toLowerCase() + '\u00a0' + n0(x.g) + '\u00a0g').join(' · ')));
       if (v.incerto) { const f = el('span', 'forse', ' · hai detto «' + v.sentito + '»?'); dett.appendChild(f); }
     }
     li.appendChild(dett);

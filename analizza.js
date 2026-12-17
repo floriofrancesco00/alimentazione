@@ -390,6 +390,9 @@
       const c = { id: 'detto_' + l, n: 'zzvalori' + l, k: 0, p: 0, c: 0, g: 0, d: 1 };
       PER_ID[c.id] = c;
       metti(c.n, c, false);
+      const z = { id: 'zuppadi_' + l, n: 'zzzuppa' + l, k: 0, p: 0, c: 0, g: 0, d: 1 };   // quelli di `componiZuppe`
+      PER_ID[z.id] = z;
+      metti(z.n, z, false);
     }
     FRASI_SEP.sort((a, b) => b.parole.length - a.parole.length);
     // gli stessi nomi, nello stesso ordine, divisi per la prima parola: leggendo una frase si guardano solo quelli che possono andare
@@ -465,6 +468,251 @@
     rucola: 15, olive: 15, acciughe: 10, pomodori_secchi: 25, carciofini: 30, nduja: 20, cipolla: 30, pomodorini: 50,
     parmigiano: 10, grana_padano: 10, patatine_fritte: 60, patatine_sacchetto: 60, cime_rapa: 50, fiori_zucca: 30, olio: 5 };
 
+  // ------------------------------------------------------------------ il minestrone fatto di quello che dice (17/12/2026)
+  // Sua richiesta: «800 grammi di minestrone con ceci, patate, cipolla, aglio, carote» valeva come un minestrone qualsiasi,
+  // gli ingredienti sparivano. «Minestrone» da solo resta la ricetta di sempre; se dice cosa c'è dentro, i grammi si
+  // dividono fra quelle cose e le calorie sono le loro, in una voce sola con le parti in `dentro`. Vale anche per minestra,
+  // minestrino, zuppa, vellutata, passato e crema di verdure. Quelle confezionate (Knorr, Findus…) restano la loro etichetta.
+  // - chi ha i suoi grammi («con 150 g di ceci») li tiene; gli altri si dividono il resto secondo quanto se ne mette di solito;
+  // - circa un terzo è acqua di cottura, e c'è un filo d'olio (1,5%) se non dice «senza olio»: sono stime.
+  // Nel testo la lista diventa un segnaposto subito dopo la zuppa, come per i valori detti.
+  const Z_TESTA = /(^| )(minestron[ei]|minestrin[aoei]|minestr[ae]|zupp[ae]|zuppett[ae]|vellutat[ae]|passat[oi]|crem[ae])((?: (?:di verdur[ae](?: mist[ae])?|di legumi(?: misti)?|di cereali|ai cereali|contadin[ao]|rustic[ao]|casalingh?[ao]|cald[ao]|dens[ao]|frullat[ao]|legger[ao]|fatt[ao] in casa|di (?:mia )?(?:mamma|madre|nonna)))*)((?:(?: ,)? (?:da |di )?\d+(?:\.\d+)? ?(?:g|gr|grammi|ml))?)(?= )/g;
+  const Z_CONN = /^(?: ,)?(?: (?:e|che|dove|in cui|e|era|erano|era fatt[ao]|sono|ci|con))* ?(?:(con dentro|c erano dentro|c era dentro|dentro c erano|dentro c era|dentro ci sono|c erano|c era|ci sono|contenente|contenev[ao]|contiene|a base di|(?:fatt|preparat|compost|realizzat|cucinat)[aoie] (?:con|di|da|a base di)|con|col|coi)|(di|d|ai|alle|al|alla)|(,)) (?:(?:il|lo|la|i|gli|le|dei|delle|degli|del|della|un po di) )?/;
+  const Z_FERMA = /^(ho|abbiamo|poi|dopo|inoltre|infine|per|a|oggi|ieri|stasera|stamattina|mangiato|preso|bevuto|insieme|accanto|contorno|piatto|piatti|porzione|bicchiere|fetta|fette|tazza|colazione|pranzo|cena|spuntino|merenda|come|secondo|ne|§\d|¤\d+|;|\.|:)$/;
+  const Z_PIATTO = / (al forno|fritt[aeio]|grigliat[aeio]|alla griglia|arrosto|pure|purea|insalata|in padella|gratinat[aeio]|crud[aeio]|contorno|ripassat[aeio]|alla piastra|in scatola a parte) /;
+  const Z_CEREALI = /^(orzo|farro|quinoa|couscous|riso|riso_integrale|pasta|pasta_integrale|avena|miglio|bulgur|grano_saraceno|amaranto|kamut)$/;
+  const Z_NO = /^(hummus|tofu|tempeh|seitan|burger_vegetale|patate_forno|pure|insalata|crescione|alga)$/;
+  const Z_SALUMI = /^(pancetta|speck|guanciale|lardo|salsiccia|pancetta_affumicata|bacon|prosciutto_crudo)$/;
+  // quanto se ne mette di solito, in proporzione (grammi in una pentola per due piatti)
+  const Z_PESI = { patate: 80, patate_lesse: 80, patate_dolci: 80, verdure: 180, zucca: 120, carote: 50, cipolla: 25, porro: 40, scalogno: 15, cipollotto: 20, aglio: 2, sedano: 25,
+    pomodori: 40, pomodorini: 40, passata: 40, piselli: 50, mais: 30, lenticchie_secche: 25, pancetta: 15, speck: 15, guanciale: 15, lardo: 8, bacon: 15, prosciutto_crudo: 15,
+    salsiccia: 40, crostini: 15, parmigiano: 8, grana_padano: 8, pecorino: 8, funghi: 40, peperoni: 40, spinaci: 50, bietole: 50 };
+  const pesoZuppa = c => Z_PESI[c.id] || (c.cat === 'legumi' ? 60 : Z_CEREALI.test(c.id) ? 30 : c.cat === 'carne' || c.cat === 'pesce' ? 60 : c.cat === 'latticini' ? 10 : 60);
+
+  // «ceci», «100 g di patate», «mezza cipolla»: le voci di un pezzetto della lista, o null se non è roba da zuppa
+  function ingredienteZuppa(seg) {
+    if (/^(?:(?:dei|di|i|tante|varie|altre) )?(legumi|legumi misti|legumi vari)$/.test(seg)) return ['fagioli', 'ceci', 'lenticchie'].map(id => ({ c: PER_ID[id], w: 25 })).filter(x => x.c);
+    if (/^(?:(?:dei|di|i|vari|altri) )?(cereali|cereali misti|cereali vari)$/.test(seg)) return ['orzo', 'farro'].map(id => ({ c: PER_ID[id], w: 15 })).filter(x => x.c);
+    if (/^(?:(?:le|qualche|un po di|varie) )?(spezie|erbe|erbe aromatiche|erbette aromatiche|aromi|odori|brodo|brodo vegetale|brodo di verdure|brodo di pollo|brodo di carne|acqua|dado)$/.test(seg)) return [];
+    if (Z_PIATTO.test(' ' + seg + ' ')) return null;
+    const r = analizza(seg, { dentroRicetta: true });
+    if (!r.voci.length || r.avvisi.some(a => a.ignote && a.ignote.length)) return null;
+    const out = [];
+    for (const v of r.voci) {
+      const c = PER_ID[v.cibo];
+      if (v.sconosciuto || !c || v.dentro) return null;
+      if (c.id === 'senza_calorie') continue;
+      const suo = v.come !== 'porzione' || (v.misura && v.misura !== 1);
+      out.push({ c, g: suo ? v.g : null, peso: v.come === 'peso' || v.come === 'grammi', w: pesoZuppa(c) });
+    }
+    return out;
+  }
+  const daZuppa = c => (c.cat === 'legumi' || c.cat === 'verdura' || Z_CEREALI.test(c.id) || /^(passata|olio|pomodori_pelati)$/.test(c.id)) && !c.insalata && !Z_NO.test(c.id);
+
+  function componiZuppe(t, zuppe) {
+    let da = 0;
+    // «minestrone di verdure 500 g» è un minestrone, e ne contava due; «minestrone con parmigiano 300 g»: i grammi sono del piatto
+    t = t.replace(/ (minestron[ei]) di verdur[ae](?: mist[ae])?(?= \d| *$)/g, ' $1')
+      .replace(/ (minestron[ei]|minestr[ae]|zupp[ae]|vellutat[ae]) (?:con|e) ((?:il |del |un po di )?(?:parmigiano|grana|pecorino|crostini)(?: grattugiato)?) (\d{3,4}) ?(?:g|gr|grammi)(?= )/g, ' $1 $3 g con $2');
+    for (let giro = 0; giro < 12 && zuppe.length < SEGNAPOSTO.length; giro++) {
+      Z_TESTA.lastIndex = da;
+      const m = Z_TESTA.exec(t);
+      if (!m) break;
+      const fineTesta = m.index + m[0].length;
+      da = fineTesta;
+      const dopo = t.slice(fineTesta);
+      // «minestrone (ceci, patate, carote)», «minestrone ceci patate carote»: la lista attaccata, senza «con»
+      let conn = Z_CONN.exec(dopo);
+      if (!conn) { const h = conosce(dopo.trim().split(' ')[0] || ''); if (h && daZuppa(h.c)) conn = [' ']; }
+      if (!conn || /^(?: ,)? (tradizional|knorr|star |findus|orogel|pront|confezionat|surgelat|in brick|in busta|liofilizzat|del super)/.test(dopo)) continue;
+      const testa = m[2], forte = !!conn[1], di = !!conn[2];
+      if (/^(crem|passat)/.test(testa) && !forte && !di && !/verdur/.test(m[3])) continue;
+      // «passato di verdure di/con…» sì; «ho passato…», «crema con…» no
+      if (/^crem/.test(testa) && !di && !/verdur/.test(m[3])) continue;
+      if (/^passat/.test(testa) && !di && !/verdur/.test(m[3])) continue;
+      const toks = dopo.slice(conn[0].length).split(' ').filter(Boolean);
+      // i pezzetti della lista, con dove finiscono
+      const segs = [];
+      let cur = [], sep = 'con', k = 0, ferma = false;
+      for (; k <= toks.length && !ferma; k++) {
+        const w = toks[k];
+        const tagl = w === undefined || /^(,|e|ed|\+|piu|con|senza)$/.test(w) || Z_FERMA.test(w);
+        if (!tagl) { cur.push(w); continue; }
+        if (w === 'senza') {
+          if (cur.length) segs.push({ s: cur.join(' '), sep, fine: k });
+          const q = toks.slice(k + 1, k + 3).join(' ');
+          if (/^(olio|grassi|condimento|condire)\b/.test(q)) { segs.push({ senzaOlio: true, sep, fine: k + 2 }); k += 1; cur = []; sep = ','; continue; }
+          cur = []; break;
+        }
+        if (cur.length) segs.push({ s: cur.join(' '), sep, fine: k });
+        cur = [];
+        if (w !== undefined && Z_FERMA.test(w)) { ferma = true; break; }
+        sep = w;
+      }
+      // letti uno per uno; i grammi in fondo («…, 400 g», «carote 500 g») possono essere quelli del piatto
+      const pre = t.slice(0, m.index + m[1].length);
+      const conPeso = /\d/.test(m[4]) || / \d+(?:\.\d+)? ?(?:g|gr|grammi|ml|etto|etti|kg|chil[oi]|litr[oi])(?: abbondanti| circa)? (?:di |d |del |della |dello )?$/.test(' ' + pre);
+      let tot = null, senzaOlio = false;
+      const buono = l => !!l && l.every(y => daZuppa(y.c) || Z_SALUMI.test(y.c.id));
+      for (const x of segs) {
+        if (x.senzaOlio) continue;
+        const q = x.s.match(/^(?:(?:da|di|circa|erano|sono|in tutto|totale) )*(\d+(?:\.\d+)?) ?(?:g|gr|grammi|ml)(?: (?:in tutto|totali|circa|di (?:minestr|zupp|vellut|pass|crem)[a-z]*))*$/);
+        if (q) { x.totale = +q[1]; continue; }
+        x.l = ingredienteZuppa(x.s);
+        x.ok = buono(x.l);
+        const f = x.s.match(/^([a-z][a-z ]*?) (?:(?:da|circa|sono|erano) )?(\d+(?:\.\d+)?) ?(?:g|gr|grammi|ml)(?: (?:in tutto|totali|circa))?$/);
+        if (f) { x.coda = +f[2]; x.lb = ingredienteZuppa(f[1]); }
+        x.mezzo = !!x.l && !x.ok && x.sep !== 'e' && x.sep !== 'ed' && x.l.every(y => !y.peso && ['carne', 'salumi', 'latticini', 'pesce'].includes(y.c.cat));
+        // «e un piatto di…» è già fermato; «e una mela» non è da zuppa e ferma la lista
+      }
+      // «ceci, patate, carote 500 g»: i grammi in fondo, i primi che dice, sono quelli del piatto. Se dopo viene un altro
+      // ingrediente («ceci 100 g, patate 200 g») sono del suo
+      const c0 = segs.findIndex(x => x.s && /\d/.test(x.s));
+      if (!conPeso && c0 >= 0 && segs[c0].coda >= 100 && segs[c0].coda <= 2000 && buono(segs[c0].lb) && !(segs[c0 + 1] && segs[c0 + 1].ok)) {
+        tot = segs[c0].coda; segs[c0].l = segs[c0].lb; segs[c0].ok = true;
+      }
+      // fino a dove arriva la lista: un pollo o un formaggio in mezzo alle verdure ci sta, in fondo no
+      let fine = -1; const fuori = [];
+      const usati = [];
+      for (let i = 0; i < segs.length; i++) {
+        const x = segs[i];
+        if (x.senzaOlio) { if (usati.length) { senzaOlio = true; fine = i; } continue; }
+        if (x.totale) { if (!usati.length || x.totale < 100 || conPeso || tot) break; tot = x.totale; fine = i; continue; }
+        if (x.ok) { usati.push(x); fine = i; continue; }
+        const segue = segs.slice(i + 1).some(y => y.ok);
+        if (segue && x.mezzo) { usati.push(x); fine = i; continue; }
+        // in fondo alla lista: il formaggio grattugiato e i crostini stanno nel piatto; la carne o il pesce senza grammi pure,
+        // se la lista non era già chiusa da una «e» («con ceci, patate e pollo» sì, «con ceci e patate, pollo» no)
+        if (forte && usati.length && x.l && x.l.length && !/^(un|uno|una|due|tre|\d)/.test(x.s) && (x.l.every(y => /^(parmigiano|grana_padano|grana|pecorino|crostini)$/.test(y.c.id)) ||
+          (usati.length > 1 && !segs.slice(0, i).some(y => y.sep === 'e' || y.sep === 'ed') && x.l.every(y => (y.g === null || y.g === undefined) && ['carne', 'salumi', 'pesce'].includes(y.c.cat))))) { usati.push(x); fine = i; continue; }
+        // una parola sola che non conosce, in mezzo alla lista: resta da insegnargli, ma non spezza il minestrone
+        if (segue && i > 0 && !x.l && /^[a-z]+$/.test(x.s) && !conosce(x.s)) { fuori.push(x.s); continue; }
+        break;
+      }
+      if (fine < 0 || !usati.length) continue;
+      const voci = usati.flatMap(x => x.l);
+      const veri = [...new Set(voci.filter(x => x.c.id !== 'olio').map(x => x.c.id))];
+      // quella parte del testo com'è detta, per capire se è già il nome di un piatto («minestra di pasta e patate»)
+      const testo = toks.slice(0, segs[fine].fine).join(' ');
+      const testoN = testo.replace(/ (?:da )?\d+(?:\.\d+)? ?(?:g|gr|grammi|ml)$/, '');
+      const nota = conosce(testa + ' ' + (conn[1] || conn[2] || '') + ' ' + testoN) || conosce(testa + ' ' + testoN);
+      if (!veri.length || (nota && !nota.debole && !voci.some(x => x.peso) && veri.length < 3 && !/^minestron/.test(testa))) continue;
+      if (nota && !nota.debole && veri.length === 1 && !voci.some(x => x.peso)) continue;
+      if (veri.length === 1 && !forte) continue;
+      if (!forte && !di && (voci.some(x => x.g !== null && x.g !== undefined) || usati.some(x => !x.ok))) continue;   // «minestrone, 200 g di ceci»: un'altra cosa
+      if (/^crem/.test(testa) && usati.some(x => x.l.some(y => !/^(legumi|verdura)$/.test(y.c.cat) && y.c.id !== 'olio'))) continue;
+      let resto = toks.slice(segs[fine].fine).join(' '), quota = 1;
+      // «… ne ho mangiato metà», «… ne ho mangiati 400 g»: gli ingredienti sono della pentola
+      const ne = resto.match(/^(?:[,.;] |e |poi )*(?:io )?ne ho (?:mangiat|pres)[oaie] (?:solo |circa |piu o meno )*(?:(?:la )?(meta|mezz[oa]|un terzo|un quarto|due terzi|tre quarti)|(\d+(?:\.\d+)?) ?(?:g|gr|grammi|ml))(?= |$)/);
+      if (ne) {
+        resto = resto.slice(ne[0].length).trim();
+        if (ne[2]) tot = +ne[2]; else quota = { meta: 0.5, mezzo: 0.5, mezza: 0.5, 'un terzo': 1 / 3, 'un quarto': 0.25, 'due terzi': 2 / 3, 'tre quarti': 0.75 }[ne[1]];
+      }
+      zuppe.push({ testa, voci, tot, quota, senzaOlio, una: veri.length === 1, lista: testo });
+      const nuova = /^minestrin/.test(testa) ? 'minestrone' : /^crem|^passat/.test(testa) ? 'vellutata' : /^zuppett/.test(testa) ? 'zuppa' : testa;
+      const inizio = pre + nuova + (/^(vellutat|crem|passat)/.test(testa) ? '' : m[3]) + m[4] + ' , zzzuppa' + SEGNAPOSTO[zuppe.length - 1];
+      t = inizio + fuori.map(x => ' , ' + x).join('') + ' , ' + resto + ' ';
+      da = inizio.length;
+    }
+    return t.replace(/ minestrin[oi](?= |$)/g, ' minestrone');
+  }
+
+  // i grammi del piatto divisi fra quello che c'è dentro
+  function applicaZuppe(voci, zuppe) {
+    const r1 = x => Math.round(x * 10) / 10;
+    for (let i = 0; i < voci.length; i++) {
+      if (!/^zuppadi_/.test(voci[i].cibo || '')) continue;
+      const z = zuppe[SEGNAPOSTO.indexOf(voci[i].cibo.slice(8))], v = voci[i - 1], cv = v && PER_ID[v.cibo];
+      voci.splice(i, 1); i--;
+      if (!z || !cv || !cv.zuppa || v.dentro) continue;
+      const passata = /^(vellutat|crem|passat)/.test(z.testa), ACQUA = passata ? 0.3 : 0.35;
+      let parti = z.voci.map(x => ({ c: x.c, g: x.g === undefined ? null : x.g, w: x.w }));
+      // un ingrediente solo («minestrone con ceci»): il minestrone di sempre, con quella cosa in più
+      if (z.una && cv.ric) {
+        const id = z.voci.find(x => x.c.id !== 'olio').c.id;
+        parti = parti.map(x => x.c.id === id ? Object.assign(x, { w: x.w * 1.5 }) : x)
+          .concat(cv.ric.filter(([r]) => r !== id && r !== 'olio' && PER_ID[r]).map(([r, g]) => ({ c: PER_ID[r], g: null, w: g * (r === 'verdure' ? 0.6 : 1) })));
+      }
+      // la stessa cosa detta due volte («legumi, ceci») è una parte sola
+      const unite = [];
+      for (const x of parti) { const y = unite.find(u => u.c.id === x.c.id); if (!y) unite.push(x); else if (x.g !== null) y.g = (y.g || 0) + x.g; }
+      parti = unite;
+      const beve = x => Z_CEREALI.test(x.c.id) ? 2.3 : /_secch/.test(x.c.id) ? 2.2 : 1;   // i cereali crudi si bevono l'acqua
+      const fissi = parti.filter(x => x.g !== null), liberi = parti.filter(x => x.g === null);
+      const suoi = v.come === 'peso' || v.come === 'grammi';
+      let T = z.tot || v.g;
+      const F = () => fissi.reduce((s, x) => s + x.g * beve(x), 0), W = liberi.reduce((s, x) => s + x.w * beve(x), 0);
+      // senza il peso del piatto, gli ingredienti pesati dicono quanto viene grande
+      if (!suoi && !z.tot && fissi.length) T = Math.max(liberi.length ? T : 0, (F() + (liberi.length ? W : 0)) / (1 - ACQUA));
+      // più ingredienti che piatto: sono quelli della pentola, e lui ne ha mangiato una parte
+      if (F() > T * 0.95) { const f = T * (1 - ACQUA) / (F() + W); fissi.forEach(x => { x.g *= f; }); }
+      const olio = parti.find(x => x.c.id === 'olio');
+      const filo = z.senzaOlio || olio ? 0 : T * 0.015;
+      const spazio = liberi.length ? Math.max(T * (1 - ACQUA) - F() - filo, Math.min(W, T * 0.15), 0) : 0;
+      for (const x of liberi) x.g = x.c.id === 'olio' ? T * 0.015 : spazio * x.w / W;
+      if (filo && PER_ID.olio) parti.push({ c: PER_ID.olio, g: filo });
+      const dentro = parti.map(({ c, g }) => { const q = g / 100;
+        return { cibo: c.id, nome: c.n.replace(/\s*\(.*?\)\s*/g, ' ').trim(), g: r1(g), k: Math.round(c.k * q), p: r1(c.p * q), c: r1(c.c * q), gr: r1(c.g * q), fib: r1((c.fib || 0) * q) }; });
+      const solidi = parti.reduce((s, x) => s + x.g, 0);
+      if (solidi > T) T = solidi;
+      if (T - solidi >= 1) dentro.push({ cibo: 'senza_calorie', nome: 'Acqua di cottura', g: r1(T - solidi), k: 0, p: 0, c: 0, gr: 0, fib: 0 });
+      const ids = z.voci.map(x => x.c.id), somma = k => dentro.reduce((s, x) => s + (x[k] || 0), 0);
+      const legumi = z.voci.some(x => x.c.cat === 'legumi'), cereali = ids.some(x => Z_CEREALI.test(x));
+      let id = v.cibo;
+      if (passata) id = 'vellutata';
+      else if (/^zupp/.test(z.testa)) id = cereali ? 'zuppa_cereali' : legumi ? 'zuppa_legumi' : 'minestrone';
+      else id = ids.some(x => /^pasta/.test(x)) ? 'minestrone_pasta' : ids.some(x => /^riso/.test(x)) ? 'minestrone_riso' : 'minestrone';
+      if (!PER_ID[id]) id = v.cibo;
+      const NOME = { mi: /^minestra$|^minestre$/.test(z.testa) ? 'Minestra' : /^minestrin/.test(z.testa) ? 'Minestrino' : 'Minestrone', zu: 'Zuppa', ve: 'Vellutata', pa: 'Passato', cr: 'Crema' }[z.testa.slice(0, 2)];
+      const nomi = [...new Set(z.voci.filter(x => x.c.id !== 'olio').map(x => x.c.n.replace(/\s*\(.*?\)\s*/g, ' ').trim().toLowerCase()))];
+      const elenco = nomi.length > 1 ? nomi.slice(0, -1).join(', ') + ' e ' + nomi[nomi.length - 1] : nomi[0];
+      Object.assign(v, { cibo: id, nome: NOME + (z.una ? ' con ' : ': ') + elenco, g: r1(T), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')),
+        fib: r1(somma('fib')), stima: true, fonte: 'piatto', dentro, composta: true, testo: ((v.testo || '') + ' con ' + z.lista).replace(/ ,/g, ',') });
+      if (z.tot || T !== v.g) v.come = 'peso';
+      if (z.quota && z.quota !== 1) Object.assign(v, ricalcola(v, v.g * z.quota));
+    }
+    return voci;
+  }
+
+  // ------------------------------------------------------------------ i menù del fast food (17/12/2026)
+  // «menu Big Mac»: panino, patatine e bibita. Le patatine e la bibita che dice lui vincono («con patatine grandi e coca
+  // zero»); se non le dice sono patatine medie e Coca-Cola media, e si cambiano o si tolgono toccandole.
+  const FAST = '(?:big mac|bigmac|mc ?chicken|crispy mc ?bacon|mc ?bacon|filet o fish|mc ?crispy|cheeseburger|doppiocheeseburger|hamburger|whopper|doublewhopper|mc ?nuggets?|nuggets?|chicken burger|panino|mc ?donald(?: ?s)?|mc|burger king)';
+  const BIBITE = 'coca cola|cocacola|coca|fanta|sprite|pepsi|te freddo|estathe|bibita|aranciata';
+  function menuFastFood(t) {
+    const pezzi = t.split(/( (?:\.|;|poi|dopo|inoltre|infine|colazione|pranzo|cena|spuntino|merenda|stasera|stamattina) )/);
+    for (let i = 0; i < pezzi.length; i += 2) {
+      let p = ' ' + pezzi[i].trim() + ' ';
+      const happy = / happy ?meal /.test(p);
+      if (!happy && !(/ menu /.test(p) && new RegExp(' ' + FAST + ' ').test(p))) { pezzi[i] = pezzi[i].replace(/ menu (?:fisso|del giorno|degustazione|completo)(?= |$)/g, ' '); continue; }
+      const misura = p.match(/ (?:menu|happy ?meal) (grande|maxi|large|medio|medium|piccolo|small) | (grande|maxi|large|medio|medium|piccolo|small) menu /);
+      const parola = misura ? misura[1] || misura[2] : happy ? 'piccolo' : 'medio';
+      const tg = /^(grande|maxi|large)$/.test(parola) ? ['grande', 'grande'] : /^(piccolo|small)$/.test(parola) ? ['piccola', 'piccola'] : ['media', 'media'];
+      const q = p.match(/ (due|tre|quattro|2|3|4) (?:menu|happy ?meal) /);
+      const n = q ? q[1] : '';
+      if (misura) p = p.replace(misura[0], misura[0].replace(' ' + parola, ''));
+      p = p.replace(/ (?:menu|happy ?meal) (?:(?:del|al|da|di|d|dal|con) )?/, happy ? ' happymeal ' : ' ').replace(/ menu /g, ' ');
+      p = p.replace(/ (?:(?:del|al|da|dal|di) )?(?:mc ?donald(?: ?s)?|burger king|mc)(?= )/g, ' ');
+      if (!happy) p = p.replace(/ (\d+ |sei |nove |quattro |dieci |venti )?(?:chicken )?(?:mc ?)?nuggets? /, ' $1mcnuggets ');
+      const panino = new RegExp(' ' + FAST + ' ').test(p);
+      if (happy) p = p.replace(/ happymeal /, ' ').replace(/ hamburger /, ' hamburger del mcdonald ').replace(/ cheeseburger /, ' cheeseburger del mcdonald ').replace(/ (\d+ |quattro |sei )nuggets? /, ' $1mcnuggets ').replace(/ nuggets /, ' 4 mcnuggets ');
+      if (!panino) p = ' ' + (n && happy ? n + ' ' : '') + (happy ? 'hamburger del mcdonald' : (n ? n + ' ' : '') + 'hamburger nel panino') + ' ,' + p.replace(new RegExp('^ (?:un|uno|una|due|tre|quattro|\\d|il|del) '), ' ');
+      const PATATE = / (?:patatine|patate fritte|fries|ricche) /, DA_BERE = new RegExp(' (?:' + BIBITE + '|acqua|birra|te|the|succo|caffe|milkshake|frappe|cola) ');
+      const senzaP = / senza (?:le )?(?:patatine|patate)/.test(p), senzaB = / senza (?:la )?(?:bibita|coca|bere)/.test(p);
+      p = p.replace(/ patatine(?: fritte)?(?= )(?! (?:fritte )?(?:piccol|medi|grand|al |col |con il|ricche|\d))/g, ' patatine fritte ' + tg[0])
+        .replace(/ patatine(?: fritte)? (piccol|medi|grand)[a-z]+(?= )/g, (m, x) => ' patatine fritte ' + { piccol: 'piccola', medi: 'media', grand: 'grande' }[x])
+        .replace(/ bibita(?= )/g, ' coca cola')
+        .replace(new RegExp(' (' + BIBITE + ')( zero| light)?(?= )(?! (?:zero|light|cola|piccol|medi|grand|da |in |\\d))', 'g'), (m, b, zz) => ' ' + b + (zz || '') + ' ' + tg[1]);
+      const di = n ? n + ' ' : '';
+      // «due menu con coca grande»: le coche sono due
+      if (n) p = p.replace(new RegExp(' (con|e|,) ((?:una |la |le )?)(' + BIBITE + '|acqua|birra|patatine|patate fritte)(?= )', 'g'), (m, c, art, b) => / una /.test(m) ? m : ' ' + c + ' ' + n + ' ' + b);
+      if (!PATATE.test(p) && !senzaP) p += ', ' + di + 'patatine fritte ' + tg[0] + ' ';
+      if (!DA_BERE.test(p) && !senzaB) p += ', ' + di + (happy ? 'acqua ' : 'coca cola ' + tg[1] + ' ');
+      pezzi[i] = p;
+    }
+    return pezzi.join('').replace(/ {2,}/g, ' ');
+  }
+
   // ------------------------------------------------------------------ una frase
   function analizza(frase, opz) {
     opz = opz || {};
@@ -490,6 +738,8 @@
     // (o fatto con quella cosa) il ripieno è già nelle sue calorie e non è un secondo alimento. La zucca e il pesce nelle lasagne
     // hanno voci loro; «panna e prosciutto» e «burro e salvia» sono condimenti e restano.
     t = t.replace(/^((?:.* )?(?!(?:\d+(?:\.\d+)?|un|uno|due|tre|quattro|cinque|sei|di) )[^ ]* )?spiedini di carne(?: mista)?(?= )/, (m, b) => (b || ' ') + 'carne');
+    t = t.replace(/ (?:ho|abbiamo|avevo) passat[oa] (?:(?:la|il|una|un|tutta la|tutto il) )?(?:bella |bel )?(?:giornata|serata|pomeriggio|mattinata|mattina|tempo|notte|weekend)(?= |$)/g, ' ');
+    if (/ (?:menu|happy ?meal) /.test(t)) t = menuFastFood(t);
     // 17/12/2026: «pollo al curry 200 g», «petto di pollo con spezie 250 grammi»: i grammi finivano alla spezia (che non conta
     // niente) e il pollo restava la porzione di sempre. Tornano all'alimento; se lui i grammi li ha già detti prima, o nello
     // stesso pezzo c'è un altro numero, non si tocca niente («100 g di riso con 10 g di curry» non passa di qui).
@@ -532,7 +782,7 @@
     t = t.replace(/ (due|tre|2|3) (terzi|quarti) (?:di|d|della|del|dello|dell) (?:una |un |la |il )?(?!tort|crostat|quiche|frittat|teglia|panetton|pandor|chil|litr|or[ae] )/g,
       (m, n, u) => ` ${Math.round(({ due: 2, tre: 3 }[n] || +n) / (u === 'terzi' ? 3 : 4) * 100) / 100} `);
     // «10 ravioli», «20 tortellini in brodo», «6 gnocchi»: sono pezzi, non grammi (né piatti). Pesi tipici di un pezzo crudo.
-    t = t.replace(/ (\d+|[a-z]+) (ravioli|ravioloni|tortellini|tortelloni|tortelli|cappelletti|cappellacci|agnolotti|plin|anolini|gnocchi)(?= |$)((?: (?:di|ai|al|alle|con|ricotta|spinaci|carne|zucca|e) ?[a-z]*)*? in brodo(?= |$))?/g, (m, q, w, brodo) => {
+    t = t.replace(/ (\d+|[a-z]+) (ravioli|ravioloni|tortellini|tortelloni|tortelli|cappelletti|cappellacci|agnolotti|plin|anolini|gnocchi)(?= |$)(?! (?:al vapore|alla piastra|cinesi|giapponesi|alla griglia))((?: (?:di|ai|al|alle|con|ricotta|spinaci|carne|zucca|e) ?[a-z]*)*? in brodo(?= |$))?/g, (m, q, w, brodo) => {
       const n = numero(q);
       if (n === null || n < 2 || n > 49 || n % 1 || (w === 'gnocchi' && n < 5)) return m;
       const uno = { ravioli: 12, ravioloni: 20, tortelloni: 15, tortelli: 12, cappellacci: 15, agnolotti: 10, gnocchi: 6 }[w] || 5;
@@ -672,6 +922,8 @@
     // «pastina in brodo di pollo con 150 grammi di pasta»: quei grammi sono la pasta del piatto, non un ingrediente che
     // il piatto si mangia senza contarlo (restavano i 40 g della ricetta)
     t = t.replace(/ (pastina in brodo(?: di (?:pollo|carne|verdure))?) con (?=\d+(?:\.\d+)? ?(?:g|gr|grammi) (?:di )?(?:pasta|pastina)(?= |$))/g, ' $1 , ');
+    const zuppe = [];
+    if (!opz.dentroRicetta) t = componiZuppe(t, zuppe);
     t = t.replace(new RegExp(' (' + ZUPPA_TESTA + '|' + INSALATA_TESTA + ')((?: (?:da |di )?\\d+(?:[.,]\\d+)? ?(?:g|gr|grammi|ml))?)(?: ,)? (?:che )?(?:(?:era|erano|e|sono) )?' +
       '(a base di|con dentro|(?:fatt|preparat|compost|realizzat|cucinat)[aoie] (?:con|di|da|a base di)|di|d|ai|al|alla|alle|allo)(?= )', 'g'), (m, z, q, conn, off, tutto) => {
       const insalata = /^insalat/.test(z);
@@ -913,12 +1165,13 @@
       piattoAperto = null;
       voci.push(...trovate);
     }
+    applicaZuppe(voci, zuppe);
     // ---------------------------------------------------------------- zuppe (03/12/2026 sera)
     // «zuppa Knorr orzo perlato e farro 250 g», «una zuppa Knorr, orzo e farro»: il cereale o il legume subito dopo una
     // zuppa (senza «un/una» davanti) dice com'è fatta, non è un altro piatto; i grammi detti per lui sono della zuppa.
     for (let i = 0; i < voci.length; i++) {
       const z = voci[i], cz = PER_ID[z.cibo];
-      if (!cz || !cz.zuppa || z.sconosciuto) continue;
+      if (!cz || !cz.zuppa || z.sconosciuto || z.dentro) continue;
       // anche le verdure (03/12/2026 notte): «a cena una vellutata di zucca, carote, patate e porri», «un minestrone di
       // verdure: carote, zucchine…», «dentro c'erano…» contavano ogni verdura cruda in più della vellutata
       let ultimo = daPezzo.get(z);
@@ -2393,7 +2646,7 @@
     return (forti.length ? forti : buoni).sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 16, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 17, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
