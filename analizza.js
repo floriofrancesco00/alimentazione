@@ -41,7 +41,9 @@
     parmigiana: 'parmigiana_', parmigiane: 'parmigiana_', galletto: 'galletto_', galletti: 'galletto_',
     ciliegina: 'ciliegina_', ciliegine: 'ciliegina_', ciliegino: 'ciliegino_', ciliegini: 'ciliegino_',
     // «6 digestive» (il biscotto) e «un digestivo» (il liquore) avevano la stessa radice (11/12/2026)
-    digestive: 'digestive_' };
+    digestive: 'digestive_',
+    // il bufalo (la carne) e la bufala (la mozzarella), 17/12/2026
+    bufalo: 'bufalo_', bufali: 'bufalo_' };
   const RADICI = new Map();   // le stesse parole tornano migliaia di volte: la radice si calcola una volta sola (15/12/2026)
   function rad(p) {
     let r = RADICI.get(p);
@@ -396,6 +398,7 @@
       if (!SEP_PER_PRIMA.has(f.parole[0])) SEP_PER_PRIMA.set(f.parole[0], []);
       SEP_PER_PRIMA.get(f.parole[0]).push(f);
     }
+    caricaAnimali();
     for (const [id, hit] of INDICE) {
       if (hit.n < 2 || hit.debole) continue;
       const k = id.split(' ');
@@ -423,11 +426,22 @@
     }
     return r[b.length];
   }
+  // parole vere che somigliano a un cibo ma non lo sono («cervello fritto» era frutta, «salad» salame)
+  const NON_SOMIGLIA = new Set('fritt salad saporit condit ripien gratinat cott crud fresc secc pront congelat panat impanat bollit tostat tritat arrotolat'.split(' '));
   function quasiUguale(p) {
+    if (NON_SOMIGLIA.has(p)) return null;
     if (p.length < 4) return null;
-    let migliore = null, d0 = p.length >= 7 ? 2 : 1;
+    // 17/12/2026: era troppo larga e metteva cibi mai detti («petto» = pesto, «chianina» = funghi, «ribeye» = ribes, «piccione» =
+    // ricciola, «strano» = sorana). Meglio «non l'ho capito» di un alimento inventato: due lettere diverse solo nelle parole
+    // lunghe, e l'inizio della parola deve essere quello (tranne una lettera sola in una parola di almeno 7)
+    let migliore = null;
+    const d0 = p.length >= 8 ? 2 : 1;
     for (const [k, c] of SINGOLE) {
+      const inizio = p[0] === k[0] && p[1] === k[1];
+      if (!inizio && !(p.length >= 7 && k.length >= 6) && !(p.length >= 5 && (p === k.slice(1) || k === p.slice(1)))) continue;
+      if (p.length < 5 && k.length < 5 && p.length !== k.length + 1 && k.length !== p.length + 1) continue;
       const d = distanza(p, k);
+      if (d > 1 && (!inizio || Math.abs(p.length - k.length) > 1)) continue;
       if (d <= d0 && (!migliore || d < migliore.d)) migliore = { c, d, k };
     }
     return migliore;
@@ -475,13 +489,96 @@
     // 15/12/2026, dalla sua copia: «200 grammi di tortellini di carne» contava anche una bistecca da 150 g. Dopo un piatto ripieno
     // (o fatto con quella cosa) il ripieno è già nelle sue calorie e non è un secondo alimento. La zucca e il pesce nelle lasagne
     // hanno voci loro; «panna e prosciutto» e «burro e salvia» sono condimenti e restano.
+    t = t.replace(/^((?:.* )?(?!(?:\d+(?:\.\d+)?|un|uno|due|tre|quattro|cinque|sei|di) )[^ ]* )?spiedini di carne(?: mista)?(?= )/, (m, b) => (b || ' ') + 'carne');
+    // 17/12/2026: «pollo al curry 200 g», «petto di pollo con spezie 250 grammi»: i grammi finivano alla spezia (che non conta
+    // niente) e il pollo restava la porzione di sempre. Tornano all'alimento; se lui i grammi li ha già detti prima, o nello
+    // stesso pezzo c'è un altro numero, non si tocca niente («100 g di riso con 10 g di curry» non passa di qui).
+    t = t.replace(/ (al|allo|alla|all|ai|alle|con|col|coi|con la|con il|con le|con gli|con un po di) (curry|paprika|paprica|curcuma|rosmarino|salvia|timo|origano|basilico|menta|prezzemolo|aneto|erbe(?: aromatiche| fini| provenzali)?|spezie|aromi|odori|cannella|zenzero|peperoncino|pepe(?: verde| nero| rosa)?|senape|limone|lime|arancia|birra|vino(?: bianco| rosso)?|marsala|barolo|aceto(?: balsamico)?|aglio|sesamo|sale|salsa di soia|soia) (\d+(?:\.\d+)? ?(?:g|gr|grammi|etti|etto|kg))(?= |$)/g,
+      (m, al, cosa, quanto, off, tutto) => {
+        const pezzo = tutto.slice(0, off).split(/ (?:[,;.+]|e|ed|poi|piu|con|a colazione|a pranzo|a cena|ho mangiato) /).pop();
+        if (!pezzo.trim() || /\d| (?:un|uno|una|due|tre|quattro|cinque|sei|mezzo|mezza|etto|etti) /.test(' ' + pezzo + ' ')) return m;
+        return ' ' + quanto + ' ' + al + ' ' + cosa;
+      });
+    // nomi in cui la parola che conta è fra quelle che l'interprete salta (17/12/2026)
+    t = t.replace(/ protein bar(?= |$)/g, ' barretta proteica').replace(/ snack ai cereali(?= |$)/g, ' barretta ai cereali')
+      .replace(/ patate (?:saltate|arrosto|in padella)(?= |$)/g, ' patate al forno')
+      .replace(/ pasta (?:di|ai) (?:ceci|lenticchie(?: rosse)?|piselli|legumi)(?= |$)/g, ' pasta di legumi');
+    // «pollo alla birra», «scaloppine al vino bianco»: il vino o la birra di cottura, non un bicchiere da bere (era una birra
+    // intera in più). «Anatra all'arancia»: il sugo, non un'arancia intera.
+    t = t.replace(/ ([a-z]+)((?: \d+(?:\.\d+)? ?(?:g|gr|grammi|etti|etto|kg))?) (al|alla|allo|all) (birra|vino(?: bianco| rosso)?|marsala|barolo|prosecco|brandy|cognac|porto|chianti|amarone|arancia)(?= |$)/g,
+      (m, w, quanto, al, cosa) => FRESCHI.has(w) || ANIMALI.has(rad(w)) || /^(risotto|scaloppin[ae]|brasato|spezzatino|saltimbocca|gamberi|cozze|pesce)$/.test(w)
+        ? (conosce(w + ' ' + cosa) ? (quanto || (conosce(w) || {}).c === conosce(w + ' ' + cosa).c ? ' ' + w + quanto : m) : ' ' + w + quanto + (cosa === 'arancia' ? ' con 30 g di arancia' : '')) : m);
+    // «pollo alla diavola» non porta una pizza; «tagliata rucola e grana 250 g» sono 250 g di tagliata, non di grana
+    t = t.replace(/ (pollo|galletto|coniglio|gamberi|uova) alla diavola(?= |$)/g, ' $1');
+    t = t.replace(/ (tagliata|carpaccio|bresaola|straccetti|bistecca|filetto|roastbeef|roast beef)( [^\d,;]*?)?( (?:con )?(?:rucola|pomodorini|funghi|scaglie)(?:,? (?:e |con |di )?(?:rucola|pomodorini|funghi|grana|parmigiano|scaglie|aceto balsamico))+) (\d{3}) ?(g|gr|grammi)(?= |$)/g,
+      (m, w, mezzo, resto, n, g) => ` ${n} ${g} di ${w}${mezzo || ''}${resto}`);
+    // «hamburger fatto con carne di coniglio», «hamburger con coniglio»; «un hamburger di coniglio e uno di manzo»
+    t = t.replace(/ (hamburgers?|burger|polpett[ae]|polpettone|ragu|svizzer[ae]) (?:fatt[oaie] )?(?:con|a base di) (?:la |il |della )?(?:carne (?:macinata )?di )?([a-z]+)(?= |$)/g,
+      (m, w, a) => ANIMALI.has(rad(a)) && conosce(w + ' di ' + a) && !conosce(w + ' di ' + a).debole ? ` ${w} di ${a}` : m);
+    for (let giro = 0; giro < 3; giro++) {
+      t = t.replace(/ ([a-z]+) (di|d|al|alla) ([a-z]+)((?: [a-z]+){0,3}?) (e|ed|piu|,) (uno|una|un altro|un altra|due|tre|quattro|\d) (di|d|al|alla) ([a-z]+)(?= |$)/g, (m, w, d1, a, mezzo, e, n, d2, b) =>
+        (PRODOTTI.has(w) || (FRESCHI.has(w) && ANIMALI.has(rad(b)))) && conosce(w) && / (e|ed|piu) /.test(mezzo + ' ') === false ? ` ${w} ${d1} ${a}${mezzo} ${e} ${n.replace('un altro', 'uno').replace('un altra', 'una')} ${w} ${d2} ${b}` : m);
+    }
+    // «gallette di riso con burro di arachidi»: era «riso con burro» e poi arachidi
+    t = t.replace(/ burro (?:di|d|all|alle|con) arachid[ie](?= |$)/g, ' crema di arachidi');
+    // «1 l di latte», «1l d'acqua», «1.5 l»: la elle col numero davanti sono litri (era un bicchiere)
+    t = t.replace(/ (\d+(?:\.\d+)?) ?l(?= |$)/g, ' $1 litri');
+    // «birra 0.66», «una coca da 0.5»: litri
+    t = t.replace(/ (birra|coca cola|coca|acqua|vino|latte|bottiglia|lattina) (da )?(0\.\d{1,2})(?= |$)(?! (?:l|litri|g|kg))/g, ' $1 $2$3 litri');
+    // «pancake con 2 uova, 50 g di avena e una banana»: i pancake SONO quegli ingredienti (contavano due volte); lo shaker è la borraccia
+    t = t.replace(/ (?:\d+ |due |tre |quattro |dei |i )?pancakes? (?:proteici )?(?:fatt[oi] )?con (?=(?:\d+(?:\.\d+)?|un|uno|una|due|tre|quattro) (?:(?:g|gr|grammi|ml) (?:di |d )?)?(?:uov[ao]|album[ei]|avena|farina|fiocchi|proteine|whey|banana|yogurt)(?= |$))/g, ' ')
+      .replace(/ (?:uno |lo |il mio )?shaker (?:con|di|da|d) /g, ' ');
+    // «tre quarti di pizza» erano tre pizze, «due terzi di lasagna» due
+    t = t.replace(/ (due|tre|2|3) (terzi|quarti) (?:di|d|della|del|dello|dell) (?:una |un |la |il )?(?!tort|crostat|quiche|frittat|teglia|panetton|pandor|chil|litr|or[ae] )/g,
+      (m, n, u) => ` ${Math.round(({ due: 2, tre: 3 }[n] || +n) / (u === 'terzi' ? 3 : 4) * 100) / 100} `);
+    // «10 ravioli», «20 tortellini in brodo», «6 gnocchi»: sono pezzi, non grammi (né piatti). Pesi tipici di un pezzo crudo.
+    t = t.replace(/ (\d+|[a-z]+) (ravioli|ravioloni|tortellini|tortelloni|tortelli|cappelletti|cappellacci|agnolotti|plin|anolini|gnocchi)(?= |$)((?: (?:di|ai|al|alle|con|ricotta|spinaci|carne|zucca|e) ?[a-z]*)*? in brodo(?= |$))?/g, (m, q, w, brodo) => {
+      const n = numero(q);
+      if (n === null || n < 2 || n > 49 || n % 1 || (w === 'gnocchi' && n < 5)) return m;
+      const uno = { ravioli: 12, ravioloni: 20, tortelloni: 15, tortelli: 12, cappellacci: 15, agnolotti: 10, gnocchi: 6 }[w] || 5;
+      return ` ${Math.round(n * uno * (brodo ? 3.5 : 1))} g di ${w}${brodo || ''}`;
+    });
+    // «fiorentina 1 kg in due», «una pizza in due», «una costata divisa in tre»: la sua parte
+    t = t.replace(/ (?:(un|una|uno) |(\d+(?:\.\d+)?) (kg|g|gr|grammi|chil[oi]|etti) (?:di )?)((?:[a-z]+ ){1,3}?)(?:(\d+(?:\.\d+)?) ?(kg|g|gr|grammi|chil[oi]|etti) )?(?:(?:da )?(?:divis[aoi]|dividere|condivis[ao]|smezzat[ao]) )?in (due|tre|quattro|2|3|4)(?: persone)?(?= *(?:[,;.]|$))/g,
+      (m, un, q1, u1, cosa, q2, u2, quanti) => {
+        if (/(tagliat|fett|pezz|part|siamo|volte|mangiat)/.test(cosa) || !conosce(cosa.trim().split(' ')[0])) return m;
+        const k = { due: 2, tre: 3, quattro: 4 }[quanti] || +quanti, q = q2 || q1, u = u2 || u1;
+        return q ? ` ${Math.round(q / k * 1000) / 1000} ${u} di ${cosa.trim()}` : ` ${Math.round(100 / k) / 100} ${cosa.trim()}`;
+      });
+    t = t.replace(/ (\d+(?:\.\d+)?) ?(kg|g|gr|grammi|chil[oi]|etti) (?:(?:da )?(?:divis[aoi]|dividere|condivis[ao]) )?in (due|tre|quattro|2|3|4)(?: persone)?(?= *(?:[,;.]|$))/g,
+      (m, q, u, quanti) => ` ${Math.round(q / ({ due: 2, tre: 3, quattro: 4 }[quanti] || +quanti) * 1000) / 1000} ${u}`)
+      .replace(/ (?:divis[ao]|condivis[ao]|smezzat[ao]) in due (?:una |un )(?=[a-z])/g, ' mezza ')
+      .replace(/ tagliat[ao] (?:in (?:due|tre|quattro)|a meta|a fette|a pezzi|a cubetti|a listarelle|a strisce)(?= |$)/g, '');
+    // «un pollo intero» non è un quarto di pollo: cotto e senza ossa sono circa 800 g (mezzo, nell'app, è 400)
+    t = t.replace(/ (?:un |1 )?pollo (?:intero(?: arrosto| allo spiedo| alla brace)?|(?:arrosto|allo spiedo) intero)(?! \d)(?= |$)/g, ' 800 g di pollo arrosto');
+    // «panino mortadella e stracciatella», «panino tonno e pomodoro»: dentro non c'è anche il prosciutto crudo
+    t = t.replace(/ panin([oi]) ([a-z]+)(?= |$)((?: [a-z]+)?(?: [a-z]+)?)/g, (m, o, w, resto) => {
+      if (/^(con|col|coi|al|allo|alla|all|ai|alle|di|d|da|del|della|dal|e|ed|in|imbottit[oi]|farcit[oi]|vuot[oi]|piccol[oi]|grand[ei]|integral[ei]|senza|ho|poi|a|per|burger|hamburger)$/.test(w)) return m;
+      const h = conosce(w), tutto = conosce('panino ' + w) || conosce('panino ' + w + resto);
+      return h && !h.debole && !(tutto && !tutto.debole && tutto.c.id !== 'panino_crudo') && !/^(prosciutto|crudo)$/.test(w) ? ` panin${o} con ${w}${resto}` : m;
+    });
+    // «soia» da sola sono i fagioli; «cappuccino di soia» è il latte, «sushi con soia» la salsa
+    t = t.replace(/ (cappuccin[oi]|caffelatte|latte macchiato|macchiato|frappe|frullato)( [^,;]*?)? (?:di|con|alla|con la) soia(?= |$)/g, ' $1$2 con latte di soia')
+      .replace(/ con (?:la |un po di |poca |della )?soia(?= |$)/g, ' con salsa di soia');
+    t = t.replace(/ chil[iy] (?:con carne|messicano|alla messicana|vegetariano)(?= |$)/g, ' chilli con carne')   // non «due chili di manzo»
+      .replace(/ (?:bistecc|cotolett|fettin)(?:a|he|e) di soia(?= |$)/g, ' burger di soia').replace(/ panin([oi]) integral[ei](?= |$)/g, ' panin$1 di pane integrale');
+    t = t.replace(/ cenone(?= |$)/g, ' cena').replace(/ ravioli (?:(?:al vapore|alla piastra|cinesi|giapponesi)(?= |$) ?)+/g, ' gyoza ');
+    t = t.replace(/ cic(?:c?)hetti(?! (?:di |veneziani))(?= |$)/g, ' cicchetti veneziani');   // in laguna si mangiano, non si bevono
+    // «coniglio in umido con olive 250 g»: due etti e mezzo di coniglio, non di olive
+    t = t.replace(/ ([a-z]+)((?: (?:in umido|al forno|in padella|alla ligure|alla cacciatora|arrosto))?) con (olive|capperi|pinoli)((?: e (?:olive|capperi|pinoli))?) ((?:1[5-9]|[2-9]\d)\d) ?(?:g|gr|grammi)(?= |$)/g,
+      (m, w, come, a, b, n) => ANIMALI.has(rad(w)) ? ` ${n} g di ${w}${come} con ${a}${b}` : m);
+    // «trippa alla romana», «carciofi alla romana»: un modo di cucinare, non la lattuga romana
+    t = t.replace(/ ([a-z]+) alla romana(?= |$)/g, (m, w) => conosce(w + ' alla romana') ? m : ' ' + w);
+    t = tagliDi(t, avvisi);
     const CARNI = '(?:carne|manzo|vitello|maiale|macinato|brasato|stufato|arrosto|pollo|tacchino|selvaggina|cinghiale)';
     const RIPIENO = '(?:' + CARNI + '|pesce|magro|salmone|gamberi|ricotta|prosciutto(?: crudo| cotto)?|mortadella|formaggio|formaggi|patate|funghi|spinaci|verdure|verdura|radicchio|carciofi|asparagi|erbette)';
     const DI = '(?:di|del|della|al|alla|ai|alle|con ripieno di|ripien[oaie] di|ripien[oaie] con|con la|con dentro)';
     t = t.replace(new RegExp(' (tortellin[io]|tortellon[ie]|tortell[io]|raviol[io]|raviolin[io]|ravioloni|agnolott[io]|cappellett[io]|cappellacci|anolin[io]|plin) ' + DI + ' ' +
       RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?! (?:e|con) panna)(?= |$)', 'g'), (m, b) => ' ' + (/^tortell[io]$/.test(b) ? 'tortellini' : b));
-    t = t.replace(new RegExp(' (cannellon[ie]|lasagn[ae]) (?:' + DI + ' )?(?!(?:pesce|salmone|gamberi))' + RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?= |$)', 'g'), ' $1');
-    t = t.replace(new RegExp(' (arancin[aoie]|polpett[ae]|polpettin[ae]|polpetton[ie]|kebab|kebap|doner) (?:' + DI + ') (?:' + CARNI + '|tonno|pesce|melanzane|verdure|lenticchie|ceci|ricotta)(?= |$)', 'g'), ' $1');
+    t = t.replace(/ (lasagn[ae]|cannellon[ie]) (?:al|col|con il|con) (?:ragu|sugo)(?: bianco)?(?: di (?:carne|[a-z]+)(?: e (?:manzo|maiale|vitello|salsiccia))?)?(?= |$)/g, ' $1');
+    t = t.replace(new RegExp(' (cannellon[ie]|lasagn[ae]) (?:' + DI + ' )?(?!(?:pesce|salmone|gamberi))' + RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?= |$)', 'g'), (m, b) => { const h = conosce(m); return h && !h.debole && h.c.id !== 'lasagne' ? m : ' ' + b; });
+    t = t.replace(new RegExp(' (arancin[aoie]|polpett[ae]|polpettin[ae]|polpetton[ie]|kebab|kebap|doner) (?:' + DI + ') (?:' + CARNI + '|tonno|pesce|melanzane|verdure|lenticchie|ceci|ricotta)(?= |$)', 'g'),
+      (m, b) => { const h = conosce(m); return h && !h.debole ? m : ' ' + b; });   // «polpette di tacchino» hanno la loro voce (17/12/2026)
     t = t.replace(new RegExp(' ((?:peperon[ei]|zucchin[ae]|melanzan[ae]|pomodor[io]|cipoll[ae]|verdure) ripien[aeio]) (?:di|con|con la) (?:' + CARNI + '|riso|tonno)(?= |$)', 'g'), ' $1');
     t = t.replace(/ gnocchi (?:di (?:patate|zucca|spinaci|ricotta)|alla romana)(?= |$)/g, ' gnocchi');
     // «bistecca di pesce spada», «bistecca di salmone», «bistecca di tacchino» (14/12/2026): contavano un manzo in più
@@ -595,7 +692,7 @@
     // «una carota singola», «l'insalata condita»: com'è, non un altro cibo
     t = t.replace(/ (singol[oaie]|condit[oaie]|condita bene) /g, ' ');
     // «un doppio cheeseburger»: un panino, non due
-    t = t.replace(/ (?:doppio|double) (?:cheese ?burger|chesburger|hamburger|burger|smash ?burger) /g, ' doppiocheeseburger ')
+    t = t.replace(/ (?:doppio|double) (?:cheese ?burger|chesburger|hamburger|burger|smash ?burger) (?!di )/g, ' doppiocheeseburger ')
       .replace(/ (?:doppio|double) whopper /g, ' doublewhopper ');
     // «la pizza che ha fatto mia madre ieri sera», «pizza fatta in casa», «la pizza di mia madre»: la pizza di casa, in
     // teglia, a fette più grandi. Il giorno in cui è stata fatta non è quello in cui la mangia. Una ricetta vera («pizza
@@ -867,7 +964,7 @@
       if (aperto && !(k === aperto.k + 1 && (pz.dopoE || pz.dopoVirgola || (pz.dopoCon && aperto.tipo === 'insalata')) && pz.pasto === aperto.pzPasto)) aperto = null;
       if (!aperto) {
         if (!prima || prima.sconosciuto || !cp || daPezzo.get(prima) !== k - 1 || pz.pasto !== pezzi[k - 1].pasto) return false;
-        const tipo = cp.pizza ? 'pizza' : cp.panino || prima.cibo === 'panino_crudo' ? 'panino' : /^(hamburger|hamburger_pollo|cotoletta)$/.test(prima.cibo) ? 'carne'
+        const tipo = cp.pizza ? 'pizza' : cp.panino || prima.cibo === 'panino_crudo' ? 'panino' : /^(hamburger|cotoletta)(_|$)/.test(prima.cibo) ? 'carne'
           : cp.insalata ? 'insalata' : cp.centrifuga ? 'centrifuga' : null;
         if (!tipo || farciti.has(prima)) return false;
         if (tipo === 'insalata' || tipo === 'centrifuga') {
@@ -1090,7 +1187,7 @@
       const CONDITE = /^(pollo|pollo_cotto|pollo_coscia|pollo_coscia_cotta|tacchino|tacchino_cotto|manzo|manzo_cotto|vitello|vitello_cotto|maiale|maiale_cotto|filetto_maiale|filetto_maiale_cotto|braciola_maiale|filetto_manzo|filetto_manzo_cotto|tagliata|tagliata_cotta|costata|agnello|agnello_cotto|costolette_agnello|capretto|coniglio|coniglio_cotto|cavallo|cinghiale|cervo|capriolo|faraona|anatra|quaglia|arista|arista_cotta|arrosto)$/;
       for (const v of voci.slice()) {
         const c = PER_ID[v.cibo];
-        if (!c || v.sconosciuto || v.dentro || farciti.has(v) || !CONDITE.test(v.cibo) || /roast|rosbif/.test((v.testo || '').toLowerCase())) continue;
+        if (!c || v.sconosciuto || v.dentro || farciti.has(v) || !(CONDITE.test(v.cibo) || c.filo) || /roast|rosbif/.test((v.testo || '').toLowerCase())) continue;
         const stesso = voci.filter(w => w.pasto === v.pasto && w !== v);
         if (stesso.some(w => w.cibo === 'olio' || w.cibo === 'condimento_carne' && w.per === v)) continue;
         if (stesso.some(w => /^(pane|panino|piadina|tramezzino|toast)/.test(w.cibo) || (PER_ID[w.cibo] || {}).panino)) continue;
@@ -1305,7 +1402,149 @@
     'napoletani napoletane veneziano veneziani veneziane toscano toscana toscani toscane piemontese piemontesi ' +
     'tradizionale tradizionali pronta pronto pronte pronti knorr star findus buitoni barilla orogel valfrutta rana ' +
     'bauli motta balocco mulino bianco ferrero esselunga coop conad lidl eurospin carrefour ' +
-    'intero intera interi intere tipico tipica tipici tipiche confezionato confezionata confezionati confezionate').split(' '));
+    'umido salmi intero intera interi intere tipico tipica tipici tipiche confezionato confezionata confezionati confezionate').split(' '));
+
+  // ------------------------------------------------------------------ «<taglio> di <animale>» (17/12/2026)
+  // Sua segnalazione: «hamburger di coniglio» era un hamburger di manzo PIÙ un coniglio. Valeva per quasi ogni taglio e ogni
+  // animale, perché ogni coppia andava scritta a mano fra i nomi. Ora la regola è una sola:
+  // - se la base conosce «taglio + animale» (hamburger di coniglio, petto d'anatra…), è quella voce, anche detta «hamburger di
+  //   carne di coniglio», «hamburger alla griglia di coniglio», «hamburger suino»;
+  // - se è un taglio di carne fresca (bistecca, filetto, tagliata, arrosto, spezzatino…), è quell'animale e basta;
+  // - se è un prodotto che la base non ha fatto con quell'animale (cuore di cervo), resta il prodotto e si dice che
+  //   l'animale non è stato capito: mai due carni.
+  const FRESCHI = new Set(('bistecca bistecche bistecchina bistecchine fettina fettine filetto filetti filettino filettini tagliata tagliate arrosto arrosti ' +
+    'arrostino arrosticino brasato stufato bollito lesso spezzatino spezzatini straccetti bocconcini bocconcino tocchetti cubetti dadini dadolata listarelle ' +
+    'striscioline strisce carpaccio tartare battuta costoletta costolette costata costate costina costine braciola braciole scaloppina scaloppine ' +
+    'roastbeef roast_beef rosbif lonza petto petti coscia cosce cosciotto cosciotti sovracoscia sovracosce sella spalla lombo lombata lombatina lombatine carre ' +
+    'noce fesa girello medaglione medaglioni trancio tranci steak spiedino spiedini nodino nodini controfiletto entrecote guancia guance stinco stinchi ' +
+    'fiorentina carne ali ala alette reale sottofesa magatello stracotto grigliata').split(' '));
+  const PRODOTTI = new Set(('hamburger hamburgers hamburgerino hamburgerini burger svizzera svizzere cheeseburger macinato macinata trita tritato polpetta polpette ' +
+    'polpettina polpettine polpettone polpettoni salsiccia salsicce salsiccetta salsiccette salsicciotto wurstel wuerstel ragu cotoletta cotolette milanese ' +
+    'involtino involtini kebab bresaola prosciutto salame salamino mortadella speck fegato fegatini cuore cuori nuggets nugget').split(' '));
+  // senza «di» («petto pollo», «hamburger coniglio») solo dove non può essere un elenco («salsiccia pollo e patate»)
+  const SENZA_DI = new Set(('bistecca bistecche fettina fettine filetto filetti tagliata straccetti bocconcini petto petti coscia cosce sovracoscia sovracosce ' +
+    'fesa ali alette spiedini spiedino hamburger hamburgers burger macinato macinata polpette svizzera carne').split(' '));
+  const CON_DENTRO = new Set(('taco tacos burrito burritos fajita fajitas gyros gyoza jiaozi ramen tonkotsu nigiri nighiri sashimi uramaki hosomaki maki temaki ' +
+    'gunkan onigiri chirashi sushi poke tempura tataki moussaka mussaka cheeseburger cheesburger smashburger tonkatsu schnitzel saltimbocca ossobuco ' +
+    'ossobuchi paella calzone tramezzino tramezzini toast gulasch goulash padthai quesadilla').split(' '));
+  const COTTI_TAGLI = /^(arrost[oi]|arrostino|brasato|stufato|bollito|lesso|roast_?beef|rosbif|stracotto)$/;
+  const STATO_TAGLIO = /^(alla|ai|al|in|a|ben|poco|molto|brace|griglia|ferri|piastra|padella|forno|sangue|vapore|grand[ei]|piccol[oaie]|magr[oaie]|fresc[oa]|freschi|fresche|surgelat[oaie]|artigianal[ei]|biologic[oa]|bio|doppi[oa]|normal[ei])$/;
+  const AGGETTIVI_CARNE = { suin: 'maiale', bovin: 'manzo', equin: 'cavallo', ovin: 'agnello', caprin: 'capretto' };
+  let ANIMALI = new Map();   // radice del nome («conigl», «pesc_ spad») → { nome, pesce }
+  function caricaAnimali() {
+    ANIMALI = new Map();
+    const metti = (nome, c, pesce) => { const k = norm(nome).split(' ').map(rad).join(' '); if (!ANIMALI.has(k)) ANIMALI.set(k, { nome: norm(nome), c, pesce }); };
+    for (const c of CIBI) for (const n of c.an || []) metti(n, c, false);
+    for (const c of CIBI) if (c.cat === 'pesce' && !c.mio) for (const n of (c.s || []).concat(c.sd || [])) {
+      const w = norm(n).split(' ');
+      if (w.length === 1 || (w.length === 2 && w[0] === 'pesce')) metti(n, c, true);
+    }
+  }
+  const conosce = nome => { const k = chiave(nome); return k.length ? INDICE.get(k.join(' ')) || null : null; };
+  function tagliDi(t, avvisi) {
+    const toks = t.trim().replace(/(^| )roast beef(?= |$)/g, '$1roast_beef').split(' ');
+    const di = w => DI_PAROLE.has(w) || w === 'dell';
+    const animaleA = j => {
+      const due = toks[j + 1] && ANIMALI.get(rad(toks[j] || '') + ' ' + rad(toks[j + 1]));
+      if (due) return Object.assign({ fine: j + 2 }, due);
+      const agg = AGGETTIVI_CARNE[rad(toks[j] || '')];
+      const uno = agg ? ANIMALI.get(rad(agg)) : ANIMALI.get(rad(toks[j] || ''));
+      return uno ? Object.assign({ fine: j + 1 }, uno) : null;
+    };
+    for (let i = 0; i < toks.length; i++) {
+      const w = toks[i];
+      // «200 g di suino», «del bovino ai ferri»: la carne detta con l'aggettivo
+      const agg = AGGETTIVI_CARNE[rad(w)];
+      if (agg && /^(suino|bovino|ovino|equino)$/.test(w) && (i === 0 || di(toks[i - 1]) || SEPARATORI.has(toks[i - 1]) || /^(un|uno|il|grammi|g)$/.test(toks[i - 1]))) { toks[i] = agg; continue; }
+      const fresco = FRESCHI.has(w), prodotto = PRODOTTI.has(w);
+      if (!fresco && !prodotto) continue;
+      if (i > 0 && w === 'noce' && !/^(di|la|una|un)$/.test(toks[i - 1])) continue;
+      let j = i + 1;
+      const stato = [];
+      while (j < toks.length && stato.length < 5 && (STATO_TAGLIO.test(toks[j]) || COTTO.test(toks[j]))) stato.push(toks[j++]);
+      // «carne macinata di coniglio», «carne trita di pollo»: il prodotto è la parola dopo
+      if (w === 'carne' && /^(macinata|trita)$/.test(toks[j] || '')) { toks.splice(i, 1); i--; continue; }
+      let conDi = false;
+      if (di(toks[j])) { conDi = true; j++; }
+      if (conDi && toks[j] === 'carne') {
+        if (di(toks[j + 1])) j += 2;
+        else if (AGGETTIVI_CARNE[rad(toks[j + 1] || '')]) j++;
+      }
+      let a = animaleA(j);
+      if (!a || (!conDi && !AGGETTIVI_CARNE[rad(toks[j] || '')] && (stato.length || !SENZA_DI.has(w)))) continue;
+      if (w === 'noce' && a.pesce) continue;
+      let hit = conosce(w + ' di ' + a.nome);
+      // i tagli per nome della base valgono solo se parlano di quell'animale o di un suo prodotto
+      if (hit && hit.debole) hit = null;
+      if (!hit && a.pesce && prodotto && conosce(w + ' di pesce')) { a = Object.assign({}, a, { nome: 'pesce' }); hit = conosce(w + ' di pesce'); }
+      // «polpette di manzo e maiale», «ragù di vitello e maiale»: la carne è mista, non una seconda carne nel piatto
+      const coda = () => {
+        if (!/^(polpett|ragu|macinat|tritat|trita|svizzer|hamburger|burger|cheeseburger)/.test(w) || !/^(e|ed)$/.test(toks[a.fine] || '')) return;
+        let k = a.fine + 1; if (di(toks[k])) k++;
+        const b = animaleA(k);
+        if (!b || COTTO.test(toks[b.fine] || '') || /^(alla|ai|al|in|con|arrosto|\d+)$/.test(toks[b.fine] || '')) return;
+        const insieme = conosce(w + ' di ' + a.nome + ' ' + b.nome);
+        if (insieme && !insieme.debole) { a.nome += ' e ' + b.nome; hit = insieme; }
+        a.fine = b.fine;
+      };
+      if (!a.pesce) coda();
+      // «roast beef di bovino»: la parola dice già che è manzo, e che è arrosto
+      if (/^(roast_?beef|rosbif)$/.test(w) && a.c.id === 'manzo') { toks.splice(i, a.fine - i, w, ...stato); continue; }
+      if (hit) {
+        const nuovo = [w, 'di', ...a.nome.split(' '), ...stato];
+        toks.splice(i, a.fine - i, ...nuovo); i += 1 + a.nome.split(' ').length;
+        continue;
+      }
+      if (fresco) {
+        const u = unitaDi(w);
+        // «spiedini di carne» senza dire quanti è un piatto, non uno spiedino solo
+        const quanti = numero(toks[i - 1] || '') !== null || /^(un|uno|una|lo|uno|mezzo|g|grammi|di)$/.test(toks[i - 1] || '');
+        const tieni = (u === 'spiedino' && (quanti || w === 'spiedino')) || u === 'fettina' || (u && u !== 'spiedino' && a.c.u && a.c.u[u]);
+        const nuovo = [...(tieni ? [w, 'di'] : []), ...a.nome.split(' '), ...stato, ...(/^(arrost|roast|rosbif)/.test(w) && !a.pesce ? ['arrosto'] : [])];
+        toks.splice(i, a.fine - i, ...nuovo); i += nuovo.length - 1;
+        continue;
+      }
+      if (!conosce(w)) continue;
+      if (!/^(manzo|maiale|vitello)$/.test(a.c.id)) avvisi.push({ ignote: [a.nome] });
+      toks.splice(i, a.fine - i, w, ...stato); i += stato.length;
+    }
+    // «burrito di maiale», «ramen con pollo», «uramaki al salmone»: la carne o il pesce del piatto c'è già nella sua ricetta.
+    // Se la ricetta ne ha un altro, il piatto resta quello e si dice che quel nome non è stato capito.
+    // «panino di pollo», «panino al tonno»: il pane e quello che c'è dentro (era il panino col prosciutto più il pollo)
+    for (let i = 0; i < toks.length - 2; i++) {
+      if (!/^panin[oi]$/.test(toks[i]) || !/^(di|d|al|alla|all|ai|alle)$/.test(toks[i + 1])) continue;
+      const a = animaleA(i + 2); if (!a) continue;
+      const tutto = conosce(toks.slice(i, a.fine).join(' '));
+      if (!tutto || tutto.debole) toks[i + 1] = 'con';
+    }
+    for (let i = 0; i < toks.length - 1; i++) {
+      if (!CON_DENTRO.has(toks[i])) continue;
+      const a = animaleA(i + (/^(di|d|con|al|alla|all|col)$/.test(toks[i + 1]) ? 2 : 1)), piatto = conosce(toks[i]);
+      if (!a && piatto && /^(di|alle)$/.test(toks[i + 1]) && /^(carne|verdur[ae])$/.test(toks[i + 2] || '') && !conosce(toks.slice(i, i + 3).join(' '))) {
+        if (toks[i + 2] !== 'carne') avvisi.push({ ignote: [toks[i + 2]] });
+        toks.splice(i + 1, 2);
+        continue;
+      }
+      if (!a || !piatto) continue;
+      const tutto = conosce(toks.slice(i, a.fine).join(' '));
+      if (tutto && !tutto.debole) continue;
+      if (!(piatto.c.ric || []).some(([id]) => id === a.c.id || id.replace(/_.*/, '') === a.c.id.replace(/_.*/, ''))) avvisi.push({ ignote: [a.nome] });
+      toks.splice(i + 1, a.fine - i - 1);
+    }
+    // «pollo bollito», «cinghiale arrosto», «maiale stufato», «quaglie ripiene»: è come è cotto, non un arrosto o uno spezzatino
+    // in più (contavano due carni: 17/12/2026). Resta dove il nome intero è una voce sua («pollo arrosto», «tacchino arrosto»).
+    for (let i = 1; i < toks.length; i++) {
+      if (!/^(arrost[oi]|bollit[oaie]|stufat[oaie]|brasat[oaie]|less[oaie]|stracott[oaie]|ripien[oaie])$/.test(toks[i])) continue;
+      const prima = toks[i - 1], due = (toks[i - 2] || '') + ' ' + prima;
+      const carne = ANIMALI.has(rad(prima)) || ANIMALI.has(due.split(' ').map(rad).join(' ')) || (FRESCHI.has(prima) && !COTTI_TAGLI.test(prima));
+      if (!carne) continue;
+      // «petto di pollo arrosto»: il nome si prende «petto di pollo», e «pollo arrosto» non c'entra
+      const taglio = di(toks[i - 2]) && FRESCHI.has(toks[i - 3] || '');
+      const tutto = (taglio ? [toks[i - 3] + ' ' + due + ' ' + toks[i]] : [prima + ' ' + toks[i], due + ' ' + toks[i]]).some(n => { const h = conosce(n); return h && !h.debole; });
+      if (!tutto) toks.splice(i--, 1);
+    }
+    return ' ' + toks.join(' ').replace(/roast_beef/g, 'roast beef') + ' ';
+  }
 
   // ------------------------------------------------------------------ pasti saltati e rimandi (02/12/2026)
   const P_PASTO = '(colazione|pranzo|cena|merenda|spuntino|dopocena)';
@@ -2107,7 +2346,7 @@
     const r1 = x => Math.round(x * 10) / 10;
     return {
       cibo: c.id, nome: c.n, g: Math.round(g * 10) / 10, k: Math.round(c.k * f), p: r1(c.p * f), c: r1(c.c * f), gr: r1(c.g * f),
-      fib: r1((c.fib || 0) * f), n: num, unita: unita || null, come, misura: mis, stima: c.f !== undefined && !/^(USDA|Open Food Facts)/.test(c.f),
+      fib: r1((c.fib || 0) * f), n: num, unita: unita || null, come, misura: mis, stima: c.f !== undefined && !/^(USDA|Open Food Facts|etichetta|tuo$)/.test(c.f),
       fonte: c.f || 'tuo', testo, dubbio
     };
   }
@@ -2132,25 +2371,29 @@
     max = max || 20;
     const k = chiave(q);
     if (!k.length) return [];
-    const punti = new Map();
+    const punti = new Map(), detto = norm(q);
     for (const [id, hit] of INDICE) {
       const parti = id.split(' ');
       let p = 0;
       for (const w of k) {
         if (parti.includes(w)) p += 3;
-        else if (parti.some(x => x.startsWith(w) || w.startsWith(x))) p += 2;
+        else if (parti.some(x => x.startsWith(w) || (x.length > 2 && w.startsWith(x)))) p += 2;
         else if (w.length >= 4 && parti.some(x => distanza(x, w) <= 1)) p += 1;
         else { p = 0; break; }
       }
       if (!p) continue;
       p -= parti.length * 0.1;
+      if (id === k.join(' ')) p += 0.5;   // «pollo» è prima di tutto il petto di pollo
+      if (p > 1 && norm(hit.c.n).startsWith(detto)) p += 0.35;   // «macinato»: prima il Macinato di vitello, poi la faraona macinata
       const c = hit.c;
       if (!punti.has(c.id) || punti.get(c.id).p < p) punti.set(c.id, { c, p });
     }
-    return [...punti.values()].sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
+    // le somiglianze («soia» → gloria) solo se non c'è niente di meglio
+    const buoni = [...punti.values()], forti = buoni.filter(x => x.p >= 1.5);
+    return (forti.length ? forti : buoni).sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 15, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 16, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
