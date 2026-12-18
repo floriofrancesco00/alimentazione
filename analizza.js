@@ -1131,7 +1131,7 @@
           // «un panino con la bresaola»: il panino è il pane, la bresaola a parte
           const pasto = prima.pasto;
           Object.assign(prima, misura(PER_ID.pane, pezziDi(prima), 'panino', 1, prima.testo), { pasto, paroleNome: 'panino' });
-        } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || cp.cat === 'piatti')) {
+        } else if (cp && (cp.id === 'pizza' || cp.id === 'focaccia' || cp.cat === 'piatti') && !/^(crepe|crespella_)/.test(cp.id)) {   // le crespelle: ripieni letti più sotto (18/12/2026)
           const ingredienti = new Set((cp.ric || []).flatMap(([id]) => [id, (PER_ID[id] || {}).crudo].filter(Boolean)));
           const insalata = /^insalata/.test(cp.id);
           // un piatto con la ricetta assorbe solo i suoi ingredienti: «minestrone con parmigiano» (02/12/2026) perdeva il
@@ -1570,6 +1570,9 @@
       const t = (v.testo || '').toLowerCase();
       const crudo = /\bcrud[aoie]|\bsecc[aoih]/.test(t);
       if (!crudo && /\bcott[aoie]|\bpront[aoie]|avanz|piatto (?:pesava|pesa|era di|da \d)/.test(t)) continue;
+      // 18/12/2026, sua regola: la pasta al forno si pesa già fatta (pasta + ragù + besciamella + mozzarella insieme),
+      // quindi i grammi detti sono il piatto intero, non la pasta cruda: «450 g di pasta al forno» = 450 g di piatto
+      if (v.cibo === 'pasta_forno' && !crudo) continue;
       const f = v.g / gBase, r1 = x => Math.round(x * 10) / 10;
       // «pasta integrale al pomodoro»: la pasta della ricetta è quella integrale (08/12/2026 sera)
       const integrale = base === 'pasta' && /\bintegral[ei]\b/.test(t) && PER_ID.pasta_integrale;
@@ -1604,6 +1607,69 @@
         g: r1(somma('g')), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')),
         stima: true, dentro: parti, testo: [b.testo, s.testo].filter(Boolean).join(' con ') });
       voci.splice(i + 1, 1);
+    }
+    // ---------------------------------------------------------------- la crespella col suo ripieno è un piatto solo (18/12/2026)
+    // Sua segnalazione: «100 grammi di crespella al salmone» erano una crêpe + 150 g di salmone fresco a parte (530 kcal).
+    // I ripieni più comuni hanno il loro piatto (fai_cibi.py, crespella_*); per tutti gli altri («crespella con pollo e
+    // funghi», «crepes al tonno e carciofi») la crêpe prende i ripieni detti dopo «con/al/e» e diventa una voce sola:
+    // ogni ripieno pesa quanto in una crespella (non la porzione da piatto), o i grammi che dice lui. Solo dopo «con/al»
+    // o dentro lo stesso pezzo; un «un/una» apre un'altra cosa («una crespella e un'insalata»).
+    const RIPIENO_CAT = /^(salumi|latticini|pesce|carne|verdura|uova|frutta|legumi)$/;
+    const RIPIENO_ID = { nutella: 35, marmellata: 30, zucchero: 12, miele: 20, frutti_mare: 50, ragu: 50, besciamella: 30, passata: 40, rucola: 10,
+      cioccolato: 25, cioccolato_fondente: 20, mascarpone: 35, philadelphia: 30, ricotta: 40, mozzarella: 40, parmigiano: 8 };
+    const RIPIENO_CAT_G = { salumi: 25, pesce: 30, latticini: 30, carne: 40, verdura: 40, uova: 40, frutta: 50, legumi: 40 };
+    for (let i = 0; i < voci.length; i++) {
+      const b = voci[i], cb = PER_ID[b.cibo];
+      if (!cb || b.sconosciuto || b.dentro || !(b.cibo === 'crepe' || /^crespella_/.test(b.cibo))) continue;
+      const kb = daPezzo.get(b);
+      if (kb === undefined) continue;
+      const connettore = /\b(con|col|coi|al|allo|alla|ai|agli|alle|all|ripien[aeoi]|farcit[aeoi])\b/.test(b.testo || '');
+      const prese = [];
+      let ultimo = kb, conCon = connettore;
+      for (let j = i + 1; j < voci.length; j++) {
+        const w = voci[j], cw = PER_ID[w.cibo], kw = daPezzo.get(w);
+        if (/^condimento_(carne|insalata)$/.test(w.cibo) && w.pasto === b.pasto) continue;   // l'olio messo dopo la carne o l'insalata
+        if (!cw || w.sconosciuto || w.dentro || kw === undefined || w.pasto !== b.pasto) break;
+        const pz = pezzi[kw] || {};
+        const art = /^(un|una|uno)$/.test(((pz.parole || [])[0] || {}).p || '');
+        const stessoPezzo = kw === ultimo;
+        if (kw > ultimo && pezzi.slice(ultimo + 1, kw + 1).some(x => x.dopoCon)) conCon = true;
+        // un pezzo in mezzo senza voci (era già letto come parte della crêpe) non interrompe la lista
+        const buco = kw > ultimo + 1 && !voci.some(v => { const m = daPezzo.get(v); return m > ultimo && m < kw; });
+        if (!stessoPezzo && !((kw === ultimo + 1 || buco) && !art && (pz.dopoCon || ((pz.dopoE || pz.dopoVirgola) && conCon)))) break;
+        if (!(RIPIENO_CAT.test(cw.cat) || RIPIENO_ID[w.cibo] !== undefined)) break;
+        prese.push(w); ultimo = kw;
+      }
+      if (!prese.length) continue;
+      const r1 = x => Math.round(x * 10) / 10;
+      const ripieno1 = (cb.ric || []).slice(4);   // i primi quattro sono la crêpe: farina, uovo, latte, burro
+      const baseRic = (cb.ric || []).slice(0, 4);
+      const gAgg = w => RIPIENO_ID[w.cibo] !== undefined ? RIPIENO_ID[w.cibo] : Math.min((PER_ID[w.cibo] || {}).d || 40, RIPIENO_CAT_G[(PER_ID[w.cibo] || {}).cat] || 40);
+      const dettaW = w => w.come === 'peso' || w.come === 'grammi';
+      const tipici = prese.filter(w => !dettaW(w));
+      const somma1 = ripieno1.reduce((t, [, g]) => t + g, 0) + tipici.reduce((t, w) => t + gAgg(w), 0);
+      const riduci = ripieno1.length ? 1 : Math.min(1, 90 / Math.max(1, tipici.reduce((t, w) => t + gAgg(w), 0)));
+      // quante crespelle: i grammi detti sono quelli del piatto finito
+      const per1 = 70 + somma1 * riduci;
+      const n = dettaW(b) ? (b.g || per1) / (b.cibo === 'crepe' ? per1 : cb.d) : Math.max(1, b.cibo === 'crepe' ? (b.g || 70) / 70 : (b.g || cb.d) / cb.d);
+      const parti = [];
+      const metti = (id, g) => { const ci = PER_ID[id]; if (!ci || !(g > 0)) return; const q = g / 100;
+        parti.push({ cibo: id, nome: ci.n, g: r1(g), k: Math.round(ci.k * q), p: r1(ci.p * q), c: r1(ci.c * q), gr: r1(ci.g * q), fib: r1((ci.fib || 0) * q) }); };
+      for (const [id, g] of baseRic) metti(id, g * n);
+      for (const [id, g] of ripieno1) metti(id, g * n * riduci);
+      for (const w of prese) metti(w.cibo, dettaW(w) ? w.g : gAgg(w) * n * riduci);
+      const somma = k => parti.reduce((t, x) => t + (x[k] || 0), 0);
+      const nomi = prese.map(w => (PER_ID[w.cibo].n || w.cibo).split(' (')[0].toLowerCase());
+      const nomeCrespella = b.cibo === 'crepe' ? 'Crespella' : cb.n.replace(/ con .*$/, '');
+      const grammi = r1(n * 70 + parti.slice(4).reduce((t, x) => t + x.g, 0));
+      Object.assign(b, { nome: nomeCrespella + ' con ' + (b.cibo === 'crepe' ? '' : cb.n.replace(/^.* con /, '') + ' e ') + nomi.join(' e '),
+        g: grammi, k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')),
+        stima: true, dentro: parti, testo: [b.testo].concat(prese.map(w => w.testo)).filter(Boolean).join(' con ') });
+      for (const w of prese) voci.splice(voci.indexOf(w), 1);
+      // l'insalata che era solo il ripieno (rucola…) non porta il suo condimento
+      if (prese.some(w => (PER_ID[w.cibo] || {}).insalata || w.cibo === 'rucola') && !voci.some(v => /^insalata/.test(v.cibo) || ((PER_ID[v.cibo] || {}).insalata && v.cibo !== 'condimento_insalata'))) {
+        for (let q = voci.length - 1; q >= 0; q--) if (voci[q].cibo === 'condimento_insalata' && voci[q].pasto === b.pasto) voci.splice(q, 1);
+      }
     }
     // ---------------------------------------------------------------- la pastina in brodo (16/12/2026)
     // I grammi sono la pasta cruda, come per ogni piatto di pasta, anche detti in fondo («pastina in brodo di pollo con
@@ -2646,7 +2712,7 @@
     return (forti.length ? forti : buoni).sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 17, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 18, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;

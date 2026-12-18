@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.17-1914';
-  const NOVITA = 'Il minestrone si calcola con quello che c’è dentro: «800 g di minestrone con ceci, patate e carote» divide i grammi fra gli ingredienti, in una voce sola. «Menu Big Mac» conta anche patatine e bibita (medie, se non dici altro).';
+  const VERSIONE = '2026.12.18-1405';
+  const NOVITA = 'Crespelle col loro ripieno (salmone, spinaci, nutella…) e pasta al forno pesata come piatto';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1290,6 +1290,31 @@
   // 17/12/2026 sera, sua richiesta: il minestrone con ceci, patate, cipolla, aglio e carote valeva come uno qualsiasi. Se
   // l'aveva già salvato si rilegge una volta, diviso fra quello che c'era dentro.
   correggiUnaVolta('minestrone1712', new Set(['2026-12-17']), /minestr|zupp|vellutat/i, /^$/);
+  // 18/12/2026, sua regola: la pasta al forno si pesa già fatta, quindi i grammi detti sono il piatto intero. «450 g di pasta
+  // al forno» erano contati come 450 g di pasta cruda (1.620 g di piatto, 3.069 kcal). Le voci di pasta al forno coi grammi
+  // detti si rifanno una volta coi grammi del piatto (quelle che ha corretto lui a mano restano; se dice «cruda» resta com'è).
+  (function pastaForno1812() {
+    if (stato.pastaForno1812 || !stato.voci.length) { stato.pastaForno1812 = true; return; }
+    try {
+      const c = A.cibo('pasta_forno');
+      for (const v of stato.voci) {
+        if (!c || v.cibo !== 'pasta_forno' || v.fisso || v.mano || !(v.come === 'peso' || v.come === 'grammi')) continue;
+        if (/\bcrud[aoie]|\bsecc[aoih]/i.test(v.testo || '')) continue;
+        const m = String(v.pezzo || v.testo || '').match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|grammi)\b/i);
+        const detti = m ? parseFloat(m[1].replace(',', '.')) : 0;
+        // solo se la voce era contata come pasta cruda (grammi del piatto = 3,6 volte i detti)
+        if (!(detti > 0) || Math.abs(v.g - detti * c.d / 100) > 2) continue;
+        const x = A.misura(c, detti, 'g', 1, '');
+        Object.assign(v, { nome: c.n, g: x.g, k: x.k, p: x.p, c: x.c, gr: x.gr, fib: x.fib, stima: x.stima, dentro: null, iv: A.VERSIONE });
+      }
+    } catch (e) { /* se qualcosa non va, la voce la può correggere lui */ }
+    stato.pastaForno1812 = true;
+    scrivi(); riletture.clear(); aggiornate.clear();
+  })();
+  // 18/12/2026, sua segnalazione: «100 grammi di crespella al salmone» era una crêpe + 150 g di salmone fresco a parte. Le frasi
+  // con crespelle o crepes salvate prima si rileggono una volta (la crespella col suo ripieno è un piatto solo); le voci che
+  // ha corretto lui restano.
+  correggiUnaVolta('crespelle1812', null, /crespell|\bcrepe|\bcrêpe/i, /^(crespella_|crepe$)/);
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
