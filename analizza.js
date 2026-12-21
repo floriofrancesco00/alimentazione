@@ -765,6 +765,19 @@
     // «hamburger fatto con carne di coniglio», «hamburger con coniglio»; «un hamburger di coniglio e uno di manzo»
     t = t.replace(/ (hamburgers?|burger|polpett[ae]|polpettone|ragu|svizzer[ae]) (?:fatt[oaie] )?(?:con|a base di) (?:la |il |della )?(?:carne (?:macinata )?di )?([a-z]+)(?= |$)/g,
       (m, w, a) => ANIMALI.has(rad(a)) && conosce(w + ' di ' + a) && !conosce(w + ' di ' + a).debole ? ` ${w} di ${a}` : m);
+    // 21/12/2026, sua segnalazione (screenshot del 21/12): «650 grammi di pasta cotta al ragù» erano 650 g di pasta cotta in
+    // bianco (1.027 kcal) + 100 g di ragù a parte: ma lui ha pesato il piatto già condito, ragù compreso. Il «cotta» (o
+    // «cruda») in mezzo al nome del piatto lo spezzava: «pasta cotta al ragù» → «pasta al ragù cotta», che l'interprete già
+    // sa leggere come il piatto (i grammi detti sono del piatto cotto; con «cruda», della pasta cruda).
+    t = t.replace(new RegExp(' (' + FORMATI + '|riso) (?:(?:gia|ormai) )?(cott[aoie]|pront[aoie]|crud[aoie]) (?:condit[aoie] )?((?:al|alla|allo|all|ai|agli|alle|col|con|coi)(?: (?:il|lo|la|l|i|gli|le))? [a-z]+(?: (?:di|d|del|della) [a-z]+)?)(?= |$)', 'g'),
+      (m, base, stato, cond) => {
+        const senzaArt = cond.replace(/^(\w+) (?:il|lo|la|l|i|gli|le) /, '$1 ');
+        const h = conosce(base + ' ' + cond) || conosce(base + ' ' + senzaArt);
+        return h && !h.debole && h.c.f === 'piatto' && h.c.ric ? ` ${base} ${cond} ${stato}` : m;
+      });
+    // «pasta con il ragù, già cotta»: un «cotta/cotte/cotti/pronta» staccato da una virgola è lo stato del piatto detto
+    // prima, non il prosciutto cotto (la forma femminile o plurale non può essere il «cotto»)
+    t = t.replace(/ [,;] (?:(?:gia|ormai|tutta|tutto) )?(cott[aie]|pront[aoie])(?= |$)/g, ' $1');
     for (let giro = 0; giro < 3; giro++) {
       t = t.replace(/ ([a-z]+) (di|d|al|alla) ([a-z]+)((?: [a-z]+){0,3}?) (e|ed|piu|,) (uno|una|un altro|un altra|due|tre|quattro|\d) (di|d|al|alla) ([a-z]+)(?= |$)/g, (m, w, d1, a, mezzo, e, n, d2, b) =>
         (PRODOTTI.has(w) || (FRESCHI.has(w) && ANIMALI.has(rad(b)))) && conosce(w) && / (e|ed|piu) /.test(mezzo + ' ') === false ? ` ${w} ${d1} ${a}${mezzo} ${e} ${n.replace('un altro', 'uno').replace('un altra', 'una')} ${w} ${d2} ${b}` : m);
@@ -1531,6 +1544,31 @@
         const piatte = sueVerdure(v);
         Object.assign(v, { nome: 'Insalata mista: ' + elenco(piatte.map(x => corto(x.nome))), dentro: piatte });
       }
+    }
+    // ---------------------------------------------------------------- pasta o riso COTTI col loro condimento (21/12/2026)
+    // I piatti che hanno una ricetta (al ragù, al pesto, al pomodoro…) li prende già la riga «pasta cotta al ragù» in alto.
+    // Per tutti gli altri condimenti («riso cotto con il pesto»): se i grammi sono della pasta o del riso COTTI e ha nominato un
+    // condimento senza dire quanto, il peso comprende anche quello. Una voce sola: il condimento pesa quanto una porzione
+    // ogni 100 g di base cruda (la pasta cotta di 100 g crudi pesa circa 220 g), il resto dei grammi è pasta o riso cotti.
+    for (let i = 0; i + 1 < voci.length; i++) {
+      const b = voci[i], s = voci[i + 1], cb = PER_ID[b.cibo], cs = PER_ID[s.cibo];
+      if (!cb || !cs || b.sconosciuto || s.sconosciuto || b.dentro || s.dentro || b.pasto !== s.pasto) continue;
+      if (!/^(pasta_cotta|riso_cotto)$/.test(b.cibo) || b.come !== 'peso' || s.come !== 'porzione') continue;
+      if (!(cs.cat === 'condimenti' || /^ragu/.test(cs.id) || cs.id === 'besciamella') || /^(olio|burro|olio_semi|aceto_balsamico|senza_calorie|salsa_soia)$/.test(cs.id)) continue;
+      const kb = daPezzo.get(b), ks = daPezzo.get(s);
+      if (kb === undefined || ks === undefined || !(ks === kb || (ks === kb + 1 && pezzi[ks].dopoCon))) continue;
+      const r1 = x => Math.round(x * 10) / 10;
+      const quota = s.g / (cb.d + s.g);
+      const base = Object.assign({}, b, misura(cb, r1(b.g * (1 - quota)), 'g', 1, b.testo));
+      const cond = Object.assign({}, s, misura(cs, r1(b.g * quota), 'g', 1, s.testo));
+      const parte = v => ({ cibo: v.cibo, nome: v.nome, g: v.g, k: v.k, p: v.p, c: v.c, gr: v.gr, fib: v.fib });
+      const parti = [parte(base), parte(cond)];
+      const somma = k => parti.reduce((t, x) => t + (x[k] || 0), 0);
+      const nomeS = cs.n.replace(/\s*\(.*?\)\s*/g, ' ').trim();
+      Object.assign(b, { nome: cb.n + ' con ' + nomeS.charAt(0).toLowerCase() + nomeS.slice(1) + ' (' + Math.round(b.g) + ' g in tutto)',
+        k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')),
+        stima: true, dentro: parti, testo: [b.testo, s.testo].filter(Boolean).join(' con ') });
+      voci.splice(i + 1, 1);
     }
     // ---------------------------------------------------------------- i grammi di un piatto di pasta sono la pasta (07/12/2026)
     // Sua segnalazione: «120 g di pasta al pomodoro» faceva 188 kcal, cioè 120 g di piatto già condito. Lui pesa la pasta

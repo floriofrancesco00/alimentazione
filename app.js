@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.20-1902';
-  const NOVITA = 'Pizza kebab / cobra kebab: ora è un piatto solo (pizza arrotolata col ripieno del kebab)';
+  const VERSIONE = '2026.12.21-1954';
+  const NOVITA = 'Barra in basso che si rimette a posto da sola, pasta cotta col ragù contata come piatto unico, 265 cibi nuovi (cinesi e asiatici)';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1315,6 +1315,12 @@
   // con crespelle o crepes salvate prima si rileggono una volta (la crespella col suo ripieno è un piatto solo); le voci che
   // ha corretto lui restano.
   correggiUnaVolta('crespelle1812', null, /crespell|\bcrepe|\bcrêpe/i, /^(crespella_|crepe$)/);
+  // 21/12/2026, sua segnalazione: «650 grammi di pasta cotta al ragù» (pranzo) era pasta cotta in bianco + 100 g di ragù a parte.
+  // Pesa il piatto già condito: le frasi salvate con pasta o riso COTTI e un condimento si rileggono una volta e diventano
+  // il piatto solo (stesso peso detto). Le voci che ha corretto lui restano.
+  correggiUnaVolta('pastaCotta2112', null,
+    /\b(?:pasta|riso|spaghetti|penne|fusilli|rigatoni|tagliatelle|linguine|farfalle|maccheroni|bucatini|paccheri|orecchiette)\b[^.;]{0,14}\b(?:cott[aoie]|pront[aoie])\b/i,
+    /^(pasta_|carbonara|amatriciana|gricia|cacio_pepe|riso_|risotto|orecchiette_|linguine_|bigoli_)|^riso_cotto$|^pasta_cotta$/);
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
@@ -1701,6 +1707,53 @@
   // con la tastiera aperta la barra in basso si nasconde (sull'iPhone finirebbe a metà schermo o sopra Salva)
   document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches('textarea, input')) document.body.classList.add('scrive'); });
   document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement || !document.activeElement.matches('textarea, input')) document.body.classList.remove('scrive'); }, 50));
+  // 21/12/2026, sua segnalazione (screenshot delle 17:52): scorrendo, la barra Oggi/Peso/Profilo restava sospesa a metà
+  // schermo, circa 320 pt sopra il fondo, cioè quanto è alta la tastiera dell'iPhone. È il guasto noto di Safari: dopo la
+  // tastiera (anche solo toccata o dettata) la vista dei `fixed` resta quella ridotta e la barra non torna giù. Sul PC non
+  // si riproduce. Quindi la barra si controlla da sola: misura dove sta rispetto al fondo dello schermo visibile e, se è
+  // più su, prima scuote la pagina di un pixel, poi la rimette al suo posto a forza (translateY). Non agisce con la
+  // tastiera aperta (la barra è nascosta) né con lo zoom a due dita.
+  (function barraInBasso() {
+    const barra = document.querySelector('.schede');
+    if (!barra) return;
+    const vv = window.visualViewport;
+    let spostamento = 0, pendente = 0, ultimoControllo = 0, scossa = 0;
+    function scarto() {
+      const r = barra.getBoundingClientRect();
+      const fondo = vv ? vv.offsetTop + vv.height : window.innerHeight;
+      return fondo - r.bottom;
+    }
+    function controlla() {
+      pendente = 0;
+      if (document.hidden || document.body.classList.contains('scrive') || (vv && vv.scale > 1.02)) return;
+      const d = scarto();
+      if (Math.abs(d) <= 2) { scossa = 0; return; }
+      if (!scossa) {
+        // primo tentativo: una scossa alla pagina, che spesso basta a far ricalcolare i `fixed`
+        scossa = 1;
+        const y = window.scrollY;
+        window.scrollTo(0, y > 0 ? y - 1 : y + 1);
+        window.scrollTo(0, y);
+        programma(120);
+        return;
+      }
+      spostamento += d;
+      barra.style.transform = 'translateY(' + spostamento + 'px)';
+      scossa = 0;
+      programma(250);
+    }
+    function programma(ms) { if (!pendente) pendente = setTimeout(controlla, ms || 0); }
+    function dopoUnPo() { for (const ms of [60, 300, 700, 1400]) setTimeout(controlla, ms); }
+    // lo scorrimento: al massimo un controllo ogni 250 ms
+    window.addEventListener('scroll', () => { const ora = Date.now(); if (ora - ultimoControllo > 250) { ultimoControllo = ora; programma(40); } }, { passive: true });
+    if (vv) { vv.addEventListener('resize', dopoUnPo); vv.addEventListener('scroll', () => programma(60), { passive: true }); }
+    document.addEventListener('focusout', dopoUnPo);
+    document.addEventListener('touchend', () => programma(350), { passive: true });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) dopoUnPo(); });
+    window.addEventListener('pageshow', dopoUnPo);
+    window.addEventListener('orientationchange', () => setTimeout(() => { spostamento = 0; barra.style.transform = ''; dopoUnPo(); }, 400));
+    window.__barraInBasso = { controlla, scarto };
+  })();
   $('salva').addEventListener('click', salva);
   $('sceltaPasto').addEventListener('click', () => {
     apriFoglio('Quale pasto?', corpo => {
