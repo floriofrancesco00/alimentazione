@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.22-1316';
-  const NOVITA = 'Avocado toast = 2 fette di pane, mezzo avocado, 2 uova, salmone affumicato e limone; la foto delle etichette legge meglio le tabelle storte';
+  const VERSIONE = '2026.12.22-1504';
+  const NOVITA = '71 piatti nuovi di Pechino, Shanghai, Xi’an, Chengdu e Chongqing; la barra in basso non si lascia più trascinare';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1721,21 +1721,35 @@
   // si riproduce. Quindi la barra si controlla da sola: misura dove sta rispetto al fondo dello schermo visibile e, se è
   // più su, prima scuote la pagina di un pixel, poi la rimette al suo posto a forza (translateY). Non agisce con la
   // tastiera aperta (la barra è nascosta) né con lo zoom a due dita.
+  // 22/12/2026, sua segnalazione: «se premo sulla barra e vado verso l'alto, a volte succede ancora». Due cause possibili,
+  // entrambe sistemate: (1) trascinando dalla barra la pagina parte (e rimbalza), quindi la barra ora non fa partire
+  // nessuno scorrimento (touch-action: none + touchmove annullato; i tocchi normali restano); (2) il controllo qui sotto
+  // misurava anche a pagina in movimento, o col dito ancora giù, e poteva «correggere» uno spostamento che era solo del
+  // rimbalzo: ora misura solo a dito alzato, a pagina ferma e dentro i bordi, e agisce solo se la stessa misura esce due volte.
   (function barraInBasso() {
     const barra = document.querySelector('.schede');
     if (!barra) return;
     const vv = window.visualViewport;
-    let spostamento = 0, pendente = 0, ultimoControllo = 0, scossa = 0;
+    let spostamento = 0, pendente = 0, scossa = 0, dito = 0, mossa = 0, prima = null;
     function scarto() {
       const r = barra.getBoundingClientRect();
       const fondo = vv ? vv.offsetTop + vv.height : window.innerHeight;
       return fondo - r.bottom;
     }
-    function controlla() {
+    function ferma() {
+      if (dito || Date.now() - mossa < 250) return false;
+      const el = document.scrollingElement || document.documentElement, y = window.scrollY;
+      return !(y < 0 || y > el.scrollHeight - window.innerHeight + 1);   // né rimbalzo in alto né in basso
+    }
+    function controlla(subito) {
       pendente = 0;
-      if (document.hidden || document.body.classList.contains('scrive') || (vv && vv.scale > 1.02)) return;
+      if (document.hidden || document.body.classList.contains('scrive') || (vv && vv.scale > 1.02)) { prima = null; return; }
+      if (!subito && !ferma()) { prima = null; programma(300); return; }
       const d = scarto();
-      if (Math.abs(d) <= 2) { scossa = 0; return; }
+      if (Math.abs(d) <= 2) { scossa = 0; prima = null; return; }
+      // la stessa misura due volte di seguito, a distanza: una sola misura può essere presa a metà di un movimento
+      if (!subito && (prima === null || Math.abs(prima - d) > 1)) { prima = d; programma(150); return; }
+      prima = null;
       if (!scossa) {
         // primo tentativo: una scossa alla pagina, che spesso basta a far ricalcolare i `fixed`
         scossa = 1;
@@ -1752,15 +1766,20 @@
     }
     function programma(ms) { if (!pendente) pendente = setTimeout(controlla, ms || 0); }
     function dopoUnPo() { for (const ms of [60, 300, 700, 1400]) setTimeout(controlla, ms); }
-    // lo scorrimento: al massimo un controllo ogni 250 ms
-    window.addEventListener('scroll', () => { const ora = Date.now(); if (ora - ultimoControllo > 250) { ultimoControllo = ora; programma(40); } }, { passive: true });
-    if (vv) { vv.addEventListener('resize', dopoUnPo); vv.addEventListener('scroll', () => programma(60), { passive: true }); }
+    // lo scorrimento e i tocchi: si annota quando, e si controlla a cose ferme
+    window.addEventListener('scroll', () => { mossa = Date.now(); programma(300); }, { passive: true });
+    if (vv) { vv.addEventListener('resize', dopoUnPo); vv.addEventListener('scroll', () => { mossa = Date.now(); programma(300); }, { passive: true }); }
+    document.addEventListener('touchstart', () => { dito++; }, { passive: true });
+    const alzato = () => { dito = 0; mossa = Date.now(); programma(400); };
+    document.addEventListener('touchend', alzato, { passive: true });
+    document.addEventListener('touchcancel', alzato, { passive: true });
+    // trascinando dalla barra non parte la pagina (un tocco semplice funziona come prima)
+    barra.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
     document.addEventListener('focusout', dopoUnPo);
-    document.addEventListener('touchend', () => programma(350), { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) dopoUnPo(); });
     window.addEventListener('pageshow', dopoUnPo);
     window.addEventListener('orientationchange', () => setTimeout(() => { spostamento = 0; barra.style.transform = ''; dopoUnPo(); }, 400));
-    window.__barraInBasso = { controlla, scarto };
+    window.__barraInBasso = { controlla: () => controlla(true), controllaPrudente: () => controlla(false), scarto, stato: () => ({ dito, ferma: ferma(), spostamento }) };
   })();
   $('salva').addEventListener('click', salva);
   $('sceltaPasto').addEventListener('click', () => {

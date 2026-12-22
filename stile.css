@@ -326,6 +326,7 @@ body.scrive .schede { display: none; }
   padding: 6px max(10px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
   background: color-mix(in srgb, var(--carta) 88%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   border-top: 1px solid var(--filo);
+  touch-action: none;   /* trascinando dalla barra la pagina non parte: i tocchi funzionano, il rimbalzo non sposta la barra (22/12) */
 }
 .scheda { border: 0; background: none; display: grid; justify-items: center; gap: 2px; padding: 6px 4px; min-height: 52px; font-size: 12px; font-weight: 600; color: var(--testo-2); }
 .scheda svg { width: 25px; height: 25px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
