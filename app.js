@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.21-1954';
-  const NOVITA = 'Barra in basso che si rimette a posto da sola, pasta cotta col ragù contata come piatto unico, 265 cibi nuovi (cinesi e asiatici)';
+  const VERSIONE = '2026.12.22-1316';
+  const NOVITA = 'Avocado toast = 2 fette di pane, mezzo avocado, 2 uova, salmone affumicato e limone; la foto delle etichette legge meglio le tabelle storte';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -916,6 +916,9 @@
         if (!gruppi.has(v.gid)) gruppi.set(v.gid, []);
         gruppi.get(v.gid).push(v);
       }
+      // 22/12/2026: nessuna frase che somigli a quelle da correggere = niente da fare (rileggere ogni frase salvata, per
+      // trovarlo, costa secondi con un anno di voci: la prova d'apertura è salita da 1,8 a 5 s con una correzione in più)
+      if (!gruppi.size) { stato[flag] = true; scrivi(); return; }
       for (const [gid, voci] of gruppi) {
         let nuove;
         try { nuove = A.analizza(voci[0].testo).voci.filter(x => !x.sconosciuto && x.g > 0); } catch (e) { continue; }
@@ -1321,6 +1324,11 @@
   correggiUnaVolta('pastaCotta2112', null,
     /\b(?:pasta|riso|spaghetti|penne|fusilli|rigatoni|tagliatelle|linguine|farfalle|maccheroni|bucatini|paccheri|orecchiette)\b[^.;]{0,14}\b(?:cott[aoie]|pront[aoie])\b/i,
     /^(pasta_|carbonara|amatriciana|gricia|cacio_pepe|riso_|risotto|orecchiette_|linguine_|bigoli_)|^riso_cotto$|^pasta_cotta$/);
+  // 22/12/2026, sua richiesta: «avocado toast» è quello che ha scritto la mattina del 22/12 (2 fette di pane = 100 g, mezzo
+  // avocado, 2 uova, 50 g di salmone affumicato, mezzo limone: 574 kcal), non una fetta di pane con l'avocado (294 kcal).
+  // Le frasi salvate con «avocado toast» si rileggono una volta (le voci che ha corretto lui restano; le frasi dette con gli
+  // ingredienti uno per uno erano già giuste).
+  correggiUnaVolta('avocadoToast2212', null, /avocado ?toast|toast (?:con |all?'?\s?)?avocado/i, /^avocado_toast$/);
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);

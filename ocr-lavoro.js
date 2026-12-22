@@ -83,10 +83,11 @@ function tensore(img, W, H, ox, oy, ax, ay, media, dev) {
 const mediana = a => { if (!a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[b.length >> 1]; };
 
 // le macchie di testo della mappa di «det»: per ognuna centro, direzione, lunghezza e altezza (nella scala della mappa)
+let SOGLIA = 0.2, MINP = 10, MEDIA = 0.45;
 function macchie(mappa, W, H) {
   const visti = new Uint8Array(W * H), pila = new Int32Array(W * H), punti = new Int32Array(W * H), out = [];
   for (let s = 0; s < W * H; s++) {
-    if (visti[s] || mappa[s] <= 0.2) continue;
+    if (visti[s] || mappa[s] <= SOGLIA) continue;
     let cima = 0, n = 0, somma = 0;
     pila[cima++] = s; visti[s] = 1;
     while (cima) {
@@ -94,11 +95,11 @@ function macchie(mappa, W, H) {
       punti[n++] = i; somma += mappa[i];
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const xx = x + dx, yy = y + dy, j = yy * W + xx;
-        if (xx < 0 || yy < 0 || xx >= W || yy >= H || visti[j] || mappa[j] <= 0.2) continue;
+        if (xx < 0 || yy < 0 || xx >= W || yy >= H || visti[j] || mappa[j] <= SOGLIA) continue;
         visti[j] = 1; pila[cima++] = j;
       }
     }
-    if (n < 10 || somma / n < 0.45) continue;
+    if (n < MINP || somma / n < MEDIA) continue;
     let mx = 0, my = 0;
     for (let k = 0; k < n; k++) { mx += punti[k] % W; my += (punti[k] / W) | 0; }
     mx /= n; my /= n;
@@ -187,34 +188,49 @@ function girata(img, quarti) {
   return { w: W, h: H, d: out };
 }
 
-async function leggi(img, zona, lato) {
+async function leggi(img, zona, lato, sens) {
+  SOGLIA = sens ? sens[0] : 0.2; MEDIA = sens ? sens[1] : 0.45; MINP = sens ? sens[2] : 10;
   const { det, rec } = await carica();
   const z = zona || { x: 0, y: 0, w: img.w, h: img.h };
   const { scatole, pend } = await trova(det, img, z, lato || 1280);
   self.postMessage({ passo: 'leggo', quanto: 0 });
   const tg = Math.tan(pend), parole = [];
-  for (let i = 0; i < scatole.length; i++) {
-    const r = scatole[i];
+  // 22/12/2026, la bustina gialla storta: il rilevatore univa due righe vicine in una macchia sola (box alto il doppio) e il
+  // riconoscitore ne leggeva spazzatura («CA CrtG-9» al posto di «CARBOIDRATI … 67 g»). Una macchia molto più alta delle
+  // altre righe si divide in tante strisce quante ne contiene e ognuna si legge da sola.
+  const alt = mediana(scatole.filter(r => r.w >= 3 * r.h).map(r => r.h));
+  const strisce = [];
+  for (const r of scatole) {
+    const n = alt && r.w >= 3 * r.h && r.h > 1.5 * alt ? Math.min(4, Math.max(2, Math.round(r.h / alt))) : 1;
+    if (n === 1) { strisce.push(r); continue; }
+    const passo = r.h / n, co = Math.cos(r.ang), si = Math.sin(r.ang);
+    for (let k = 0; k < n; k++) {
+      const d = (k - (n - 1) / 2) * passo;
+      strisce.push({ cx: r.cx - d * si, cy: r.cy + d * co, w: r.w, h: passo * 1.25, ang: r.ang, diviso: true });
+    }
+  }
+  for (let i = 0; i < strisce.length; i++) {
+    const r = strisce[i];
     const { t, c } = await leggiStriscia(rec, img, r);
-    if (i % 5 === 4) self.postMessage({ passo: 'leggo', quanto: (i + 1) / scatole.length });
+    if (i % 5 === 4) self.postMessage({ passo: 'leggo', quanto: (i + 1) / strisce.length });
     if (!t || c < 0.5) continue;
     const y = r.cy - r.cx * tg;   // raddrizzata
     parole.push({ t, c: Math.round(c * 1000) / 1000, x0: r.cx - r.w / 2, x1: r.cx + r.w / 2, y0: y - r.h / 2, y1: y + r.h / 2, yf: r.cy });
   }
-  return { parole, pend };
+  return { parole, pend, scatole: strisce };
 }
 
 // { foto: { w, h, d } } arriva una volta sola; poi le richieste: «quarti» = girata di 90° per volta (la chiede la pagina
 // se dritta non si capisce), «zona» = solo quel riquadro (della foto già girata), ingrandito, se la tabella è piccola
 let originale = null;
 self.onmessage = async e => {
-  const { foto: nuova, zona, lato, quarti, id } = e.data || {};
+  const { foto: nuova, zona, lato, quarti, id, sens } = e.data || {};
   if (nuova) originale = { w: nuova.w, h: nuova.h, d: nuova.d };
   if (id === undefined) return;
   try {
     const foto = quarti ? girata(originale, quarti) : originale;
-    const ris = await leggi(foto, zona, lato);
-    self.postMessage({ id, fatto: true, parole: ris.parole, largo: foto.w, alto: foto.h });
+    const ris = await leggi(foto, zona, lato, sens);
+    self.postMessage({ id, fatto: true, parole: ris.parole, scatole: ris.scatole, largo: foto.w, alto: foto.h });
   } catch (err) {
     self.postMessage({ id, errore: String((err && err.message) || err) });
   }

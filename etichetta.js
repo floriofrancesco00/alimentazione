@@ -695,6 +695,13 @@
       if (meglio.torna) break;
     }
     meglio.testo = testo;
+    // molte tabelle non hanno la riga della fibra: se la parola non c'è in tutto il testo e il resto della tabella è stato
+    // letto, la fibra «non c'è» e non è un campo da controllare (conta 0)
+    meglio.fibraAssente = false;
+    if (meglio.fib === null && meglio.tornano && !/fibr|fibe|ballast|fiber/.test(piatto(testo))) {
+      meglio.fibraAssente = true;
+      meglio.incerti = meglio.incerti.filter(x => x !== 'fib');
+    }
     // «1,5 L ℮», «310 g e»: il peso della confezione scritto da solo, in un pezzo suo
     if (!meglio.netto) for (const w of parole) {
       const m = piatto(w.t).replace(/\s+/g, '').match(/^(\d{1,4}(?:[.,]\d{1,2})?)(kg|g|ml|cl|l)[e℮]$/) || piatto(w.t).match(/(?:^|\s)(\d[.,]\d{1,2}) ?(l)(?=$|\s|[e℮])/);      // «1,5 L» da solo
@@ -738,16 +745,31 @@
     if (ris.k === null && ris.p !== null && ris.c !== null && ris.g !== null) {
       ris.k = Math.round(4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * (ris.fib || 0)); ris.ricavati.push('k');
     }
+    // 22/12/2026, la bustina gialla storta (la riga dei carboidrati non si leggeva): se manca UN solo macro, le calorie lette e
+    // confermate dai kJ (kJ ÷ 4,184) lo danno da sole: (kcal − 4·P − 4·C − 9·G) con le altre due. Si segna «ricavato» e in
+    // giallo, ma gli altri tre numeri restano buoni.
+    ris.calcolato = null;
+    const mancanti = ['p', 'c', 'g'].filter(x => ris[x] === null);
+    const kjDice = ris.k !== null && b.kj > 0 && Math.abs(b.kj / 4.184 - ris.k) <= Math.max(6, 0.03 * ris.k);
+    if (mancanti.length === 1 && ris.k !== null && !ris.ricavati.includes('k') && kjDice) {
+      const x = mancanti[0], peso = { p: 4, c: 4, g: 9 };
+      const altri = ['p', 'c', 'g'].filter(y => y !== x).reduce((t, y) => t + peso[y] * ris[y], 0) + 2 * (ris.fib || 0);
+      const v = Math.round((ris.k - altri) / peso[x] * 10) / 10;
+      if (v >= 0 && v <= 100 && (ris.p || 0) + (ris.c || 0) + (ris.g || 0) + v <= 103) { ris[x] = v; ris.ricavati.push(x); ris.calcolato = x; }
+    }
     ris.trovati = ['k', 'p', 'c', 'g'].filter(x => ris[x] !== null).length;
-    let tornano = ris.trovati === 4 && !ris.ricavati.length && (ris.p + ris.c + ris.g + (ris.fib || 0)) <= 103;
+    let tornano = ris.trovati === 4 && (!ris.ricavati.length || (ris.ricavati.length === 1 && !!ris.calcolato)) && (ris.p + ris.c + ris.g + (ris.fib || 0)) <= 103;
     if (tornano) {
       let R = ris.k - (4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * (ris.fib || 0));
       if (ris.fib === null && R > 0) R = Math.max(0, R - 16);
       tornano = Math.abs(R) <= tol(ris.k);
     }
+    // conti quasi esatti e kcal = kJ ÷ 4,184: tre numeri che tornano così per caso sono rari, non serve il giallo
+    const perfetto = tornano && !ris.ricavati.length && kjDice &&
+      Math.abs(ris.k - (4 * ris.p + 4 * ris.c + 9 * ris.g + 2 * (ris.fib || 0))) <= Math.max(3, 0.012 * ris.k);
     for (const x of ['p', 'c', 'g']) {
       const o = meglio[x];
-      let dubbio = !o || o.da === 'vecchio';
+      let dubbio = !o || (o.da === 'vecchio' && !perfetto);
       // la colonna della porzione, se c'è, deve dire la stessa cosa
       const nn = a.colonne[x];
       let conferma = false;
@@ -757,11 +779,12 @@
         if (Math.abs(nn[1] - atteso) > Math.max(0.6, 0.15 * atteso)) dubbio = true;
       }
       // i due modi di leggere dicono cose diverse: lo guarda lui, a meno che la porzione lo confermi
-      if (o && !conferma && a[x] !== null && r[x] !== null && a[x] !== r[x] && Math.abs(a[x] - r[x]) * (x === 'g' ? 9 : 4) > 6) dubbio = true;
+      if (o && !conferma && !perfetto && a[x] !== null && r[x] !== null && a[x] !== r[x] && Math.abs(a[x] - r[x]) * (x === 'g' ? 9 : 4) > 6) dubbio = true;
       if (dubbio) ris.incerti.push(x);
     }
     for (const x of ['k', 'p', 'c', 'g']) if ((ris[x] === null || !tornano) && !ris.incerti.includes(x)) ris.incerti.push(x);
     if (ris.fib === null) ris.incerti.push('fib');
+    if (ris.calcolato && !ris.incerti.includes(ris.calcolato)) ris.incerti.push(ris.calcolato);
     // le calorie che fanno tornare i conti non sono quelle della prima colonna: forse si sono presi i numeri della
     // porzione o di un altro prodotto accanto, lo guarda lui
     if (tornano && ks.length && Math.abs(ris.k - ks[0]) > 0.1 * ks[0]) tornano = false;
