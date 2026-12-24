@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.22-1504';
-  const NOVITA = '71 piatti nuovi di Pechino, Shanghai, Xi’an, Chengdu e Chongqing; la barra in basso non si lascia più trascinare';
+  const VERSIONE = '2026.12.24-1349';
+  const NOVITA = 'Pesci: ora c’è l’aringa (fresca, affumicata, marinata, sott’olio) e altri 65 pesci e frutti di mare, ognuno coi valori suoi (tabelle italiane CREA e francesi Ciqual). Le fritture di pesce contano il pesce che dici.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -2166,6 +2166,7 @@
     if (!c) return 'Alimento tolto';
     const f = String(c.f || 'tuo');
     const fonte = /^USDA/.test(f) ? 'Valori USDA' : /^Open Food Facts/.test(f) ? 'Valori di etichetta (Open Food Facts)' : /^etichetta/.test(f) ? 'Valori dell’etichetta'
+      : /^CREA/.test(f) ? 'Valori CREA (tabelle italiane)' : /^Ciqual/.test(f) ? 'Valori Ciqual (tabelle francesi, ANSES)'
       : f === 'tuo' ? 'Valori messi da te' : f === 'piatto' ? 'Stima dagli ingredienti' : 'Valori stimati';
     return fonte + (c.nota ? ' · ' + c.nota : '');
   }
@@ -3753,6 +3754,7 @@
       const usda = (self.CIBI || []).filter(c => /^USDA/.test(c.f)).length;
       corpo.appendChild(el('p', '', n + ' alimenti. ' + usda + ' con i valori del Dipartimento dell\'Agricoltura americano (USDA FoodData Central, SR Legacy, pubblico dominio), per 100 g di parte mangiabile.'));
       corpo.appendChild(el('p', '', 'Quelli segnati «stima» sono prodotti italiani che l\'USDA non ha (prosciutto crudo, mozzarella, fette biscottate, panettone…), con i valori tipici delle etichette, e i piatti di casa, calcolati dagli ingredienti di una porzione.'));
+      corpo.appendChild(el('p', '', 'Molti pesci: Tabelle di composizione degli alimenti del CREA (Centro di ricerca Alimenti e Nutrizione) e, per le specie che non ha, tabella Ciqual dell\'ANSES (Francia, Licence Ouverte).'));
       corpo.appendChild(el('p', '', 'I carboidrati sono senza fibra, come sulle etichette europee.'));
       corpo.appendChild(el('p', '', 'Prodotti confezionati: dati © Open Food Facts contributors, licenza ODbL (openfoodfacts.org).'));
       corpo.appendChild(el('p', '', 'Lettore dei codici a barre: barcode-detector e zxing-wasm di Ze-Zheng Wu (licenza MIT), su ZXing-C++ (Apache 2.0).'));

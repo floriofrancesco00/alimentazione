@@ -1799,7 +1799,8 @@
   }
   const conosce = nome => { const k = chiave(nome); return k.length ? INDICE.get(k.join(' ')) || null : null; };
   function tagliDi(t, avvisi) {
-    const toks = t.trim().replace(/(^| )roast beef(?= |$)/g, '$1roast_beef').split(' ');
+    // «san pietro» è un pesce detto in due parole: unito, «filetto di san pietro» è un taglio di quel pesce (24/12/2026)
+    const toks = t.trim().replace(/(^| )roast beef(?= |$)/g, '$1roast_beef').replace(/(^| )(pesce )?san pietro(?= |$)/g, '$1sanpietro').split(' ');
     const di = w => DI_PAROLE.has(w) || w === 'dell';
     const animaleA = j => {
       const due = toks[j + 1] && ANIMALI.get(rad(toks[j] || '') + ' ' + rad(toks[j + 1]));
@@ -1830,6 +1831,17 @@
       let a = animaleA(j);
       if (!a || (!conDi && !AGGETTIVI_CARNE[rad(toks[j] || '')] && (stato.length || !SENZA_DI.has(w)))) continue;
       if (w === 'noce' && a.pesce) continue;
+      // «filetti di merluzzo d'alaska», «trancio di salmone selvaggio»: se dopo l'animale il nome continua ed è un altro
+      // pesce, il taglio è di quello e lo legge l'unità (24/12/2026: diventava merluzzo, «d alaska» perso)
+      if (a.pesce) {
+        let altro = null;
+        for (let k = 3; k >= 1 && !altro; k--) {
+          if (a.fine + k > toks.length) continue;
+          const x = conosce(toks.slice(j, a.fine + k).join(' '));
+          if (x && !x.debole && x.c.cat === 'pesce' && x.c.id !== a.c.id) altro = x;
+        }
+        if (altro) continue;
+      }
       let hit = conosce(w + ' di ' + a.nome);
       // i tagli per nome della base valgono solo se parlano di quell'animale o di un suo prodotto
       if (hit && hit.debole) hit = null;
