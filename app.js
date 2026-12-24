@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.24-1933';
-  const NOVITA = 'Come mi hai chiesto: all’apertura le tue voci vecchie si aggiornano da sole coi valori nuovi (le frasi si rileggono; le voci che avevi corretto tengono i tuoi grammi e prendono i numeri nuovi). Se non ti torna, «Annulla» nel messaggio in basso.';
+  const VERSIONE = '2026.12.24-2007';
+  const NOVITA = 'Salse e lasagne: il ketchup in tutti i modi di dirlo, mostarda di Cremona e vicentina, senape (italiana, di Digione, in grani, americana), barbecue, tartara, yogurt, curry, tonnata, cren e altre 40 salse coi valori veri. 35 tipi di lasagne (radicchio, pasticcio veneto, funghi, zucca, napoletane, vincisgrassi…): ognuna è una voce sola, anche quelle col ripieno detto da te.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,

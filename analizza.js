@@ -843,13 +843,32 @@
     // «trippa alla romana», «carciofi alla romana»: un modo di cucinare, non la lattuga romana
     t = t.replace(/ ([a-z]+) alla romana(?= |$)/g, (m, w) => conosce(w + ' alla romana') ? m : ' ' + w);
     t = tagliDi(t, avvisi);
+    // 24/12/2026 notte, le lasagne descritte: «lasagne al radicchio piene di besciamella e grana», «pasticcio con besciamella,
+    // grana, radicchio e sfoglie»: «piene di» vuol dire «con», e le sfoglie sono la lasagna stessa (non la pasta sfoglia
+    // né le sfogliatelle). Vale fino al prossimo pasto, «poi» o punto.
+    t = t.replace(/ (lasagn[ae]|lasagnette|pasticcio|crespell[ae]|cannellon[ie])((?:(?! (?:poi|a pranzo|a cena|a colazione|a merenda|spuntino)(?= )|[.;]).)*)/g, (m, b, resto) => {
+      resto = resto.replace(/ (?:piene|pieni|piena|pieno|ricche|ricca|ricchi|farcite|farcita|condite|condita|fatte|fatta|preparate|preparata|ripiene|ripiena) (?:di|con|col|coi)(?: (?:tanta|tanto|tante|tanti|molta|molto|molte|molti|un sacco di))?(?= )/g, ' con');
+      // (non «e una sfogliatella», «e due sfogliatelle»: quelle sono il dolce)
+      if (/^(lasagn|pasticcio)/.test(b)) resto = resto.replace(/ (?:,|e|con|col)?(?: (?:le|la|delle|della|di|tante|tanti))? ?(?:sfogli[a-z]*|pasta sfoglia|pasta all uovo|pasta fresca|strati di pasta|strati)(?: (?:all uovo|di pasta|fresche|fresca|di lasagne|di lasagna))?(?= |$)/g,
+        (x, off, tutto) => / (?:un|una|uno|due|tre|quattro|cinque|\d+(?:\.\d+)?)$/.test(tutto.slice(0, off)) && !/^ (?:,|e|con|col) /.test(x) ? x : /^ co[nl] /.test(x) ? ' con' : '')
+        .replace(/ con(?: (?:,|e|ed))+(?= )/g, ' con').replace(/ con$/, '');
+      return ' ' + b + resto;
+    });
+    // «hot dog con ketchup e mostarda»: vicino al fast food la mostarda è la senape gialla (da sola è quella di frutta)
+    t = t.replace(/ mostarda(?! (?:di|vicentina|veneta|mantovana|cremonese|alla|della|col|con la frutta|per il bollito|per bollito))(?= |$)/g, (m, off, tutto) =>
+      /(hot ?dogs?|wurstel|wuerstel|hamburger|burger|cheeseburger|ketchup|maionese|patatine|bratwurst|panino|panini|piadina)/.test(tutto.slice(Math.max(0, off - 50), off + 50)) &&
+      !/(cotechin|zampon|bollit|less[oi]|brasat|arrost|lenticchi|formagg|grana|parmigian|taleggio|gorgonzola|pecorino|tacchin|cappone|faraona)/.test(tutto.slice(Math.max(0, off - 50), off + 50)) ? ' senape' : m);
+    t = t.replace(/ salsa (yogurt|bianca|allo yogurt|kebab|al curry|curry|rosa|tzatziki) e (?:la |un po di )?piccante(?= |$)/g, ' salsa $1 e salsa piccante');
     const CARNI = '(?:carne|manzo|vitello|maiale|macinato|brasato|stufato|arrosto|pollo|tacchino|selvaggina|cinghiale)';
     const RIPIENO = '(?:' + CARNI + '|pesce|magro|salmone|gamberi|ricotta|prosciutto(?: crudo| cotto)?|mortadella|formaggio|formaggi|patate|funghi|spinaci|verdure|verdura|radicchio|carciofi|asparagi|erbette)';
     const DI = '(?:di|del|della|al|alla|ai|alle|con ripieno di|ripien[oaie] di|ripien[oaie] con|con la|con dentro)';
     t = t.replace(new RegExp(' (tortellin[io]|tortellon[ie]|tortell[io]|raviol[io]|raviolin[io]|ravioloni|agnolott[io]|cappellett[io]|cappellacci|anolin[io]|plin) ' + DI + ' ' +
       RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?! (?:e|con) panna)(?= |$)', 'g'), (m, b) => ' ' + (/^tortell[io]$/.test(b) ? 'tortellini' : b));
-    t = t.replace(/ (lasagn[ae]|cannellon[ie]) (?:al|col|con il|con) (?:ragu|sugo)(?: bianco)?(?: di (?:carne|[a-z]+)(?: e (?:manzo|maiale|vitello|salsiccia))?)?(?= |$)/g, ' $1');
-    t = t.replace(new RegExp(' (cannellon[ie]|lasagn[ae]) (?:' + DI + ' )?(?!(?:pesce|salmone|gamberi))' + RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?= |$)', 'g'), (m, b) => { const h = conosce(m); return h && !h.debole && h.c.id !== 'lasagne' ? m : ' ' + b; });
+    // le lasagne (24/12/2026 notte): «al ragù» resta scritto (dice che non sono in bianco), «al ragù bianco» ha la sua voce,
+    // e un ripieno senza voce sua non sparisce più: lo prende la lasagna più sotto («lasagne con pollo e funghi»)
+    t = t.replace(/ (lasagn[ae]|cannellon[ie]) (?:al|col|con il|con) (?:ragu|sugo)( bianco)?(?: di (?:carne|[a-z]+)(?: e (?:manzo|maiale|vitello|salsiccia))?)?(?= |$)/g,
+      (m, b, bianco) => /^lasagn/.test(b) ? (bianco ? ' ' + b + ' al ragu bianco' : ' ' + b + ' al ragu') : ' ' + b);
+    t = t.replace(new RegExp(' (cannellon[ie]|lasagn[ae]) (?:' + DI + ' )?(?!(?:pesce|salmone|gamberi))' + RIPIENO + '(?: (?:e|con) ' + RIPIENO + ')?(?= |$)', 'g'), (m, b) => { const h = conosce(m); return h && !h.debole && h.c.id !== 'lasagne' ? m : /^lasagn/.test(b) && !/ (?:di|del|della) (?:carne|manzo|vitello|maiale|macinato)(?= |$)/.test(m) ? m : ' ' + b; });
     t = t.replace(new RegExp(' (arancin[aoie]|polpett[ae]|polpettin[ae]|polpetton[ie]|kebab|kebap|doner) (?:' + DI + ') (?:' + CARNI + '|tonno|pesce|melanzane|verdure|lenticchie|ceci|ricotta)(?= |$)', 'g'),
       (m, b) => { const h = conosce(m); return h && !h.debole ? m : ' ' + b; });   // «polpette di tacchino» hanno la loro voce (17/12/2026)
     t = t.replace(new RegExp(' ((?:peperon[ei]|zucchin[ae]|melanzan[ae]|pomodor[io]|cipoll[ae]|verdure) ripien[aeio]) (?:di|con|con la) (?:' + CARNI + '|riso|tonno)(?= |$)', 'g'), ' $1');
@@ -1167,7 +1186,8 @@
             // (non l'insalata: «minestrone e insalata» la perdeva)
             (cp.zuppa && (DENTRO_ZUPPA.has(v.cibo) || ['legumi', 'verdura'].includes((PER_ID[v.cibo] || {}).cat)) && !(PER_ID[v.cibo] || {}).insalata) ||
             // un formaggio al posto di quello della ricetta: «piadina con crudo e squacquerone» (la ricetta dice stracchino)
-            ((PER_ID[v.cibo] || {}).cat === 'latticini' && [...ingredienti].some(i => (PER_ID[i] || {}).cat === 'latticini')) ||
+            ((PER_ID[v.cibo] || {}).cat === 'latticini' && (cp.lasagne ? /^(parmigiano|grana_padano|pecorino|formaggio_grattugiato)$/.test(v.cibo) && [...ingredienti].some(i => /^(parmigiano|grana_padano|pecorino)$/.test(i))
+              : [...ingredienti].some(i => (PER_ID[i] || {}).cat === 'latticini'))) ||
             (pz.dopoCon && (cp.id === 'pizza' || cp.id === 'focaccia') && (PER_ID[v.cibo] || {}).cat === 'verdura'));
           // dopo «e» con «un/una» o coi grammi è un altro piatto: «una vellutata e un piatto di verdure grigliate»,
           // «minestrone e 200 g di patate al forno» (03/12/2026 notte)
@@ -1430,16 +1450,26 @@
         voci.splice(j + 1, 0, c);
       };
       const fatte = new Set();
+      // 24/12/2026 notte: «insalata con salsa yogurt», «insalata con maionese»: la salsa è il condimento, niente olio in più
+      const SALSE_INSALATA = new Set(['maionese', 'maionese_light', 'maionese_vegana', 'salsa_rosa', 'salsa_yogurt', 'salsa_caesar', 'salsa_ranch',
+        'salsa_mille_isole', 'vinaigrette', 'salsa_insalata', 'senape_miele', 'salsa_tonnata', 'salsa_tartara', 'tzatziki', 'salsa_aioli',
+        'salsa_curry', 'salsa_kebab', 'salsa_burger', 'salsa_samurai', 'salsa_andalusa', 'salsa_algerina']);
+      // (solo la salsa entrata nell'insalata: «würstel con maionese e insalata» l'olio lo vuole)
+      const conSalsa = lista => lista.some(w => SALSE_INSALATA.has(w.cibo) || (w.dentro || []).some(x => SALSE_INSALATA.has(x.cibo)) || (() => {
+        // la salsa detta subito dopo l'insalata, con «con» o nello stesso pezzo
+        const dopo = voci[voci.indexOf(w) + 1], kw = daPezzo.get(w), kd = dopo && daPezzo.get(dopo);
+        return !!dopo && SALSE_INSALATA.has(dopo.cibo) && dopo.pasto === w.pasto && kw !== undefined && kd !== undefined && (kd === kw || (kd === kw + 1 && (pezzi[kd] || {}).dopoCon));
+      })());
       for (const a of insalate) {
         a.membri.forEach(v => fatte.add(v));
         const qui = a.membri.filter(v => voci.includes(v));
-        const detto = voci.some(w => (w.cibo === 'olio' || w.cibo === 'condimento_insalata') && qui.length && w.pasto === qui[0].pasto);
+        const detto = voci.some(w => (w.cibo === 'olio' || w.cibo === 'condimento_insalata') && qui.length && w.pasto === qui[0].pasto) || conSalsa(qui);
         if (!a.condito && !detto && qui.length) condisci(qui[qui.length - 1], a.quota);
       }
       for (const v of voci.slice()) {
         const c = PER_ID[v.cibo];
         if (!c || !c.insalata || v.sconosciuto || fatte.has(v) || farciti.has(v)) continue;
-        if (voci.some(w => (w.cibo === 'olio' || w.cibo === 'condimento_insalata') && w.pasto === v.pasto)) continue;
+        if (voci.some(w => (w.cibo === 'olio' || w.cibo === 'condimento_insalata') && w.pasto === v.pasto) || conSalsa([v])) continue;
         condisci(v, c.ric ? v.g / c.d : (v.n && v.n > 1 && v.come === 'pezzi' ? v.n : 1));
       }
     }
@@ -1718,6 +1748,67 @@
       if (prese.some(w => (PER_ID[w.cibo] || {}).insalata || w.cibo === 'rucola') && !voci.some(v => /^insalata/.test(v.cibo) || ((PER_ID[v.cibo] || {}).insalata && v.cibo !== 'condimento_insalata'))) {
         for (let q = voci.length - 1; q >= 0; q--) if (voci[q].cibo === 'condimento_insalata' && voci[q].pasto === b.pasto) voci.splice(q, 1);
       }
+    }
+    // ---------------------------------------------------------------- le lasagne col loro ripieno (24/12/2026 notte)
+    // Quelle più comuni hanno la loro ricetta (fai_cibi.py, lasagne_*: radicchio, funghi, zucca, speck…). Per le altre
+    // («lasagne con pollo e funghi», «lasagne al radicchio con salsiccia», «pasticcio al cavolo nero») la lasagna prende i
+    // ripieni detti dopo «con/al/e» e diventa una voce sola, come la crespella: ogni ripieno pesa quanto in una porzione di
+    // lasagna (non la porzione da piatto), o i grammi che dice lui. Se il ripieno non è il ragù e il ragù non l'ha detto,
+    // la base è quella in bianco (sfoglia, besciamella, grana). Un ingrediente che la ricetta ha già la descrive e basta.
+    const LAS_CAT_G = { verdura: 80, carne: 50, salumi: 30, latticini: 30, pesce: 50, legumi: 50, uova: 25, frutta: 40, secca: 15 };
+    const LAS_ID = { ragu: 100, ragu_napoletano: 100, pesto: 40, pesto_rosso: 40, passata: 80, salsa_tartufata: 20, besciamella: 40, polpette: 50,
+      besciamella_pronta: 40, sugo_pronto: 80, ragu_pollo: 100, ragu_bianco: 100 };
+    for (let i = 0; i < voci.length; i++) {
+      const b = voci[i], cb = PER_ID[b.cibo];
+      if (!cb || !cb.lasagne || b.sconosciuto || b.dentro) continue;
+      const kb = daPezzo.get(b);
+      if (kb === undefined) continue;
+      // «lasagne zucca e gorgonzola»: dopo una lasagna che ha già il nome del ripieno, «e» ne aggiunge un altro
+      // («lasagne e pollo» restano due piatti)
+      const connettore = /\b(con|col|coi|al|allo|alla|ai|agli|alle|all)\b/.test(b.testo || '') || (b.cibo !== 'lasagne' && b.cibo !== 'lasagne_bianche');
+      const prese = [];
+      let ultimo = kb, conCon = connettore;
+      for (let j = i + 1; j < voci.length; j++) {
+        const w = voci[j], cw = PER_ID[w.cibo], kw = daPezzo.get(w);
+        if (/^condimento_(carne|insalata)$/.test(w.cibo) && w.pasto === b.pasto) continue;
+        if (!cw || w.sconosciuto || w.dentro || kw === undefined || w.pasto !== b.pasto) break;
+        const pz = pezzi[kw] || {};
+        const art = /^(un|una|uno)$/.test(((pz.parole || [])[0] || {}).p || '');
+        const stessoPezzo = kw === ultimo;
+        if (kw > ultimo && pezzi.slice(ultimo + 1, kw + 1).some(x => x.dopoCon)) conCon = true;
+        const buco = kw > ultimo + 1 && !voci.some(v => { const m = daPezzo.get(v); return m > ultimo && m < kw; });
+        if (!stessoPezzo && !((kw === ultimo + 1 || buco) && !art && (pz.dopoCon || ((pz.dopoE || pz.dopoVirgola) && conCon && !(w.come === 'peso' || w.come === 'grammi'))))) break;
+        if (!(LAS_CAT_G[cw.cat] !== undefined || LAS_ID[w.cibo] !== undefined) || cw.insalata && w.cibo !== 'radicchio' && !/^(rucola|cavolo|verza|scarola|indivia)/.test(w.cibo)) break;
+        prese.push(w); ultimo = kw;
+      }
+      if (!prese.length) continue;
+      const r1 = x => Math.round(x * 10) / 10;
+      const raguDetto = /\b(ragu|bolognese|carne)\b/.test(b.testo || '') || prese.some(w => /^ragu/.test(w.cibo) || w.cibo === 'macinato');
+      const base = b.cibo === 'lasagne' && !raguDetto && PER_ID.lasagne_bianche ? PER_ID.lasagne_bianche : cb;
+      const ricBase = base.ric || [];
+      const nuove = prese.filter(w => !ricBase.some(([id]) => id === w.cibo || (/^polpett/.test(w.cibo) && id === 'macinato')));
+      const gAgg = w => LAS_ID[w.cibo] !== undefined ? LAS_ID[w.cibo] : Math.min((PER_ID[w.cibo] || {}).d || 50, LAS_CAT_G[(PER_ID[w.cibo] || {}).cat] || 50);
+      const dettaW = w => w.come === 'peso' || w.come === 'grammi';
+      const per1 = base.d + nuove.filter(w => !dettaW(w)).reduce((t, w) => t + gAgg(w), 0);
+      // quante porzioni: i grammi detti sono quelli del piatto finito; se no le fette o porzioni dette
+      const n = dettaW(b) ? (b.g || per1) / per1 : Math.max(0.1, (b.g || cb.d) / cb.d);
+      const parti = [];
+      const metti = (id, g) => { const ci = PER_ID[id]; if (!ci || !(g > 0)) return; const q = g / 100;
+        parti.push({ cibo: id, nome: ci.n, g: r1(g), k: Math.round(ci.k * q), p: r1(ci.p * q), c: r1(ci.c * q), gr: r1(ci.g * q), fib: r1((ci.fib || 0) * q) }); };
+      for (const [id, g] of ricBase) metti(id, g * n);
+      for (const w of nuove) metti(w.cibo, dettaW(w) ? w.g : gAgg(w) * n);
+      const somma = k => parti.reduce((t, x) => t + (x[k] || 0), 0);
+      const nomi = nuove.map(w => (PER_ID[w.cibo].n || w.cibo).split(' (')[0].toLowerCase());
+      const nome = !nomi.length ? cb.n : base.id === 'lasagne_bianche' ? 'Lasagne con ' + nomi.join(' e ') : cb.n + ' con ' + nomi.join(' e ');
+      Object.assign(b, { cibo: base.id, nome, g: r1(somma('g')), k: Math.round(somma('k')), p: r1(somma('p')), c: r1(somma('c')), gr: r1(somma('gr')), fib: r1(somma('fib')),
+        stima: true, dentro: parti, testo: [b.testo].concat(prese.map(w => w.testo)).filter(Boolean).join(' con ') });
+      for (const w of prese) voci.splice(voci.indexOf(w), 1);
+      // l'olio dell'insalata o della carne che erano solo il ripieno
+      const resta = re => voci.some(v => v.pasto === b.pasto && !v.dentro && re(PER_ID[v.cibo] || {}, v));
+      if (prese.some(w => (PER_ID[w.cibo] || {}).insalata) && !resta((c, v) => !!c.insalata && !/^condimento/.test(v.cibo)))
+        for (let q = voci.length - 1; q >= 0; q--) if (voci[q].cibo === 'condimento_insalata' && voci[q].pasto === b.pasto) voci.splice(q, 1);
+      if (prese.some(w => (PER_ID[w.cibo] || {}).cat === 'carne') && !resta(c => c.cat === 'carne'))
+        for (let q = voci.length - 1; q >= 0; q--) if (voci[q].cibo === 'condimento_carne' && voci[q].pasto === b.pasto) voci.splice(q, 1);
     }
     // ---------------------------------------------------------------- la pastina in brodo (16/12/2026)
     // I grammi sono la pasta cruda, come per ogni piatto di pasta, anche detti in fondo («pastina in brodo di pollo con
