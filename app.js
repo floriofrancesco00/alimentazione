@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.24-1757';
-  const NOVITA = 'Valori di carni, salumi, latte, formaggi e pesci ricontrollati sulle tabelle italiane CREA (e francesi Ciqual): corretti fegato, costine, vongole, baccalà, branzino, orata, panna. 178 cibi nuovi (tagli di manzo, salumi, formaggi, latti, capitone). Nuova «Dispensa» nel menù, icone e barretta dei macro su ogni voce. «Latte senza lattosio» ora si capisce. Se vedi «Aggiorna le voci vecchie», sono le frasi salvate coi valori di prima: scegli tu.';
+  const VERSIONE = '2026.12.24-1933';
+  const NOVITA = 'Come mi hai chiesto: all’apertura le tue voci vecchie si aggiornano da sole coi valori nuovi (le frasi si rileggono; le voci che avevi corretto tengono i tuoi grammi e prendono i numeri nuovi). Se non ti torna, «Annulla» nel messaggio in basso.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1329,6 +1329,45 @@
   // Le frasi salvate con «avocado toast» si rileggono una volta (le voci che ha corretto lui restano; le frasi dette con gli
   // ingredienti uno per uno erano già giuste).
   correggiUnaVolta('avocadoToast2212', null, /avocado ?toast|toast (?:con |all?'?\s?)?avocado/i, /^avocado_toast$/);
+  // 24/12/2026 sera, sua richiesta: «Aggiorna tutte le voci vecchie sul telefono» (dopo i valori nuovi CREA/Ciqual di carni,
+  // latte, formaggi, pesci). Una volta sola si fa da sé quello che farebbe «Aggiorna tutto» sulla carta, su tutte le frasi;
+  // poi le voci che ha corretto lui (grammi, alimento scelto, confermate) tengono grammi e alimento ma prendono i valori di
+  // adesso. Restano come sono i fissi, i valori detti da lui, i piatti coi pezzi dentro (pizza coi condimenti) e i suoi
+  // prodotti. Parte da disegnaDaSistemare, quando le frasi sono già state rilette con calma: l'apertura non rallenta.
+  // Il toast ha «Annulla» (e allora torna la carta, con la scelta a lui).
+  function tuttoAggiornato2412(salta) {
+    if (stato.tuttoAggiornato2412) return false;
+    const prima = stato.voci.slice();
+    let frasi = 0, voci = 0;
+    try {
+      for (const f of vociDaAggiornare(salta)) {
+        const via = new Set(f.vecchie.map(x => x.id));
+        const ora = f.v0.t || Date.now();
+        const nuove = f.resto.map((x, i) => vocePronta(x, i, f.gid, f.v0.d, ora + 50 + i, f.pastoDi(x), f.v0.testo));
+        stato.voci = stato.voci.filter(x => !via.has(x.id)).concat(nuove);
+        frasi++;
+      }
+      const diverso = (a, b) => Math.abs((a || 0) - (b || 0)) >= 0.1;
+      stato.voci = stato.voci.map(v => {
+        if (v.fisso || v.detto || (v.dentro && v.dentro.length) || !(v.g > 0)) return v;
+        const c = A.cibo(v.cibo);
+        if (!c || c.mio) return v;
+        const r = A.misura(c, v.g, 'g', 1, v.testo || '');
+        if (!(r && r.k >= 0) || Math.abs(r.g - v.g) > 0.5) return v;
+        if (Math.round(r.k) === Math.round(v.k || 0) && !diverso(r.p, v.p) && !diverso(r.c, v.c) && !diverso(r.gr, v.gr)) return v;
+        voci++;
+        return Object.assign({}, v, { k: r.k, p: r.p, c: r.c, gr: r.gr, fib: r.fib, stima: !!r.stima });
+      });
+    } catch (e) { stato.voci = prima; frasi = voci = 0; }
+    stato.tuttoAggiornato2412 = true;
+    if (!scrivi()) { stato.voci = prima; return false; }
+    riletture.clear(); aggiornate.clear();
+    if (!frasi && !voci) return false;
+    const detto = [frasi ? (frasi === 1 ? 'una frase' : frasi + ' frasi') : '', voci ? (voci === 1 ? 'una voce' : voci + ' voci') + ' coi tuoi grammi' : ''];
+    mostraToast('Aggiornate coi valori nuovi: ' + detto.filter(Boolean).join(' e '),
+      'Annulla', () => { stato.voci = prima; scrivi(); riletture.clear(); aggiornate.clear(); disegnaOggi(); }, 15000);
+    return true;
+  }
   // </solo-francesco>
   function cartaAggiorna(box, salta) {
     const lista = vociDaAggiornare(salta);
@@ -1395,6 +1434,9 @@
     // le frasi che vanno solo rilette le prende «Aggiorna le voci vecchie»; qui restano i doppioni e i giorni sbagliati,
     // che non compaiono anche nella carta dell'aggiornamento
     const lista = frasiDaSistemare().filter(f => f.doppione || f.spostare);
+    // <solo-francesco>
+    if (!stato.tuttoAggiornato2412 && tuttoAggiornato2412(new Set(lista.flatMap(f => f.doppione ? [f.gid, f.tiene[0].gid] : [f.gid])))) { disegnaOggi(); return; }
+    // </solo-francesco>
     const c1 = cartaAggiorna(box, new Set(lista.flatMap(f => f.doppione ? [f.gid, f.tiene[0].gid] : [f.gid])));
     box.hidden = !lista.length && !c1;
     for (const f of lista.slice(0, 3)) {
