@@ -6,8 +6,8 @@
    Il profilo (esami, allenamenti, obiettivi) lo incolla lui una volta dall'app: resta nel telefono. */
 (function () {
   'use strict';
-  const VERSIONE = '2026.12.24-1349';
-  const NOVITA = 'Pesci: ora c’è l’aringa (fresca, affumicata, marinata, sott’olio) e altri 65 pesci e frutti di mare, ognuno coi valori suoi (tabelle italiane CREA e francesi Ciqual). Le fritture di pesce contano il pesce che dici.';
+  const VERSIONE = '2026.12.24-1757';
+  const NOVITA = 'Valori di carni, salumi, latte, formaggi e pesci ricontrollati sulle tabelle italiane CREA (e francesi Ciqual): corretti fegato, costine, vongole, baccalà, branzino, orata, panna. 178 cibi nuovi (tagli di manzo, salumi, formaggi, latti, capitone). Nuova «Dispensa» nel menù, icone e barretta dei macro su ogni voce. «Latte senza lattosio» ora si capisce. Se vedi «Aggiorna le voci vecchie», sono le frasi salvate coi valori di prima: scegli tu.';
   const ED = self.EDIZIONE || { chiave: 'alimentazione.v1', chiavePref: 'alimentazione.preferenze', titolo: 'Che Alimentazione Devastante' };
   const CHIAVE = ED.chiave, CHIAVE_PREF = ED.chiavePref;
   // 15/12/2026: la «scatola nera». Finché l'app è davanti c'è un segno in memoria con quello che sta facendo; uscendo,
@@ -1446,9 +1446,50 @@
     }
   }
 
+  // 24/12/2026, «rendila più bella»: ogni voce ha l'icona del suo tipo di cibo e una barretta che dice da dove vengono le
+  // calorie (proteine blu, carboidrati ambra, grassi oliva). L'icona viene dalla categoria della base dati e, per i cibi
+  // più riconoscibili, dal nome (pizza, sushi, gamberi…).
+  let catPerId = null;
+  const ICONA_CAT = { cereali: '🌾', verdura: '🥦', snack: '🥨', piatti: '🍲', carne: '🥩', dolci: '🍰', integratori: '💊', pesce: '🐟',
+    legumi: '🫘', condimenti: '🫒', secca: '🥜', salumi: '🥓', uova: '🥚', latticini: '🧀', frutta: '🍎', bevande: '🥤' };
+  const ICONA_NOME = [
+    [/^condimento_/, '🫒'], [/pizza|calzone|cobra_kebab/, '🍕'], [/hamburger|cheeseburger|burger|panino|big_mac|mc/, '🍔'],
+    [/sushi|nigiri|uramaki|sashimi|onigiri|temaki|hosomaki/, '🍣'], [/ramen|pho|noodle|udon|soba|lamian/, '🍜'],
+    [/gamber|scampi|mazzanc/, '🦐'], [/calamar|totan|seppi|moscardin/, '🦑'], [/polpo|polipo/, '🐙'], [/cozz|vongol|ostric|cannolicch|fasolar|capesant/, '🦪'],
+    [/granchi|granseol/, '🦀'], [/aragost|astice/, '🦞'], [/^(pollo|tacchino|ali_|galletto|cappone|gallina|nuggets|fagiano|quaglia|faraona)/, '🍗'],
+    [/^(pasta|spaghett|lasagn|gnocch|tortellin|ravioli|carbonara|amatriciana)/, '🍝'], [/^(riso|risotto|risi|congee)/, '🍚'],
+    [/^(pane|pancarr|piadin|focacc|grissin|crackers|fette_bisc|toast)/, '🍞'], [/^(patat|pure)/, '🥔'], [/^(latte|bevanda|kefir|actimel)/, '🥛'],
+    [/^yogurt|skyr|activia/, '🥛'], [/gelat/, '🍦'], [/^(caffe|cappuccin|espresso)/, '☕'], [/^(birra)/, '🍺'], [/^(vino|prosecco|spumante|champagne)/, '🍷'],
+    [/^(whisky|gin|vodka|rum|negroni|grappa|amaro|spritz|baijiu)/, '🥃'], [/^(acqua)/, '💧'], [/^(banan)/, '🍌'], [/^(mela|mele)/, '🍎'], [/^(aranc|mandarin|clementin)/, '🍊'],
+    [/^(fragol)/, '🍓'], [/^(uva)/, '🍇'], [/^(anguria|melone)/, '🍉'], [/^(avocado)/, '🥑'], [/^(pomodor)/, '🍅'], [/^(carot)/, '🥕'], [/^(cioccolat|nutella|bacio|gianduiott)/, '🍫'],
+    [/^(cornett|brioche|croissant)/, '🥐'], [/^(biscott|cookie)/, '🍪'], [/^(torta|crostat|tiramisu|cheesecake)/, '🍰'], [/^(whey|proteine|caseine|eaa|creatina)/, '💪'],
+    [/^(uovo|uova|frittat|albume|tuorlo|omelette)/, '🥚'], [/^(prosciutto|speck|bresaola|mortadella|salame|culatello|coppa\b|lardo|pancetta|guanciale|bacon)/, '🥓'],
+  ];
+  function iconaCibo(v) {
+    if (v.sconosciuto) return '❔';
+    const id = String(v.cibo || '');
+    for (const [re, ic] of ICONA_NOME) if (re.test(id)) return ic;
+    if (!catPerId) catPerId = new Map((self.CIBI || []).map(c => [c.id, c.cat]));
+    const mio = !catPerId.has(id) && (stato.cibiMiei || []).find(c => c.id === id);
+    return ICONA_CAT[catPerId.get(id) || (mio && mio.cat)] || '🍽️';
+  }
+  function barraMacro(p, c, g) {
+    const kp = Math.max(0, p || 0) * 4, kc = Math.max(0, c || 0) * 4, kg = Math.max(0, g || 0) * 9, tot = kp + kc + kg;
+    const b = el('span', 'voce-barra');
+    if (!(tot > 0)) return b;
+    for (const [k, cl] of [[kp, 'p'], [kc, 'c'], [kg, 'g']]) {
+      if (k <= 0) continue;
+      const s = el('span', 'vb-' + cl);
+      s.style.width = (k / tot * 100).toFixed(1) + '%';
+      b.appendChild(s);
+    }
+    return b;
+  }
   function rigaVoce(v, alTocco, nuova) {
     const li = el('li', 'voce' + (v.sconosciuto ? ' ignota' : '') + (nuova ? ' nuova' : ''));
-    const nome = el('span', 'voce-nome', v.sconosciuto ? 'Non lo conosco: «' + v.parole + '»' : v.nome);
+    const nome = el('span', 'voce-nome');
+    nome.appendChild(el('span', 'voce-ic', iconaCibo(v)));
+    nome.appendChild(document.createTextNode(v.sconosciuto ? 'Non lo conosco: «' + v.parole + '»' : v.nome));
     if (!v.sconosciuto && v.stima) nome.appendChild(el('span', 'stima', 'stima'));
     if (v.fisso) nome.appendChild(el('span', 'stima', 'fisso'));
     li.appendChild(nome);
@@ -1465,6 +1506,7 @@
       if (v.incerto) { const f = el('span', 'forse', ' · hai detto «' + v.sentito + '»?'); dett.appendChild(f); }
     }
     li.appendChild(dett);
+    if (!v.sconosciuto && v.k > 0) li.appendChild(barraMacro(v.p, v.c, v.gr));
     li.addEventListener('click', alTocco);
     return li;
   }
@@ -3587,6 +3629,7 @@
       voce('🔍', 'Cerca nei pasti', 'Quando hai mangiato una cosa, e quanto', apriCercaPasti);
       voce('📅', 'Il mese', 'Giorno per giorno, obiettivi presi', () => { chiudiFoglio(); setTimeout(apriCalendario, 50); });
       voce('📊', 'La settimana', 'Medie, obiettivi presi, peso: da condividere', () => { chiudiFoglio(); setTimeout(() => apriSettimana(), 50); });
+      voce('📖', 'La dispensa', (self.CIBI || []).length.toLocaleString('it-IT') + ' alimenti: cerca e guarda i valori', apriDispensa);
       voce('🛒', 'Prodotto confezionato', 'Per nome o col codice a barre (Open Food Facts)', () => apriRicercaProdotti('', prodottoNellaFrase));
       voce('🎨', 'Stile', document.documentElement.dataset.stile === 'classico' ? 'Classico' : 'Brace', apriStile);
       voce('🔊', 'Suoni', !S ? 'Non disponibili' : (pref.siglaAccesa === false ? 'Sigla spenta' : 'Sigla: ' + (S.SIGLE.find(s => s.id === suonoSigla()) || {}).nome), apriSuoni);
@@ -3605,7 +3648,7 @@
       if (window.indexedDB) voce('🛟', 'Copie di sicurezza', 'Una al giorno, da sola', apriCopie);
       voce('💾', 'Memoria usata', descriviMemoria(), apriMemoria);
       voce('🔄', 'Cerca aggiornamenti', 'Versione ' + VERSIONE, cercaAggiornamenti);
-      voce('📚', 'Da dove vengono i numeri', 'USDA, etichette, piatti', apriCrediti);
+      voce('📚', 'Da dove vengono i numeri', 'CREA, USDA, Ciqual, etichette, piatti', apriCrediti);
       voce('🧹', 'Ricomincia da zero', 'Cancella i pasti e i pesi', ricominciaDaZero);
       corpo.appendChild(g);
     });
@@ -3748,13 +3791,138 @@
       corpo.appendChild(g);
     });
   }
+  // ---- la dispensa (24/12/2026, «prendi molti più cibi… voglio che diventi sempre più figa»): tutta la base dati da sfogliare,
+  // per tipo o per nome, coi valori per 100 g, la fonte, la porzione, le unità e i modi di dirlo. Mostra al massimo 80 righe
+  // alla volta: duemila righe in un foglio pesano sull'iPhone.
+  const CAT_DISPENSA = [['tutti', 'Tutto'], ['carne', '🥩 Carne'], ['pesce', '🐟 Pesce'], ['latticini', '🧀 Latte e formaggi'], ['salumi', '🥓 Salumi'],
+    ['uova', '🥚 Uova'], ['cereali', '🌾 Cereali'], ['legumi', '🫘 Legumi'], ['verdura', '🥦 Verdura'], ['frutta', '🍎 Frutta'], ['secca', '🥜 Frutta secca'],
+    ['condimenti', '🫒 Condimenti'], ['piatti', '🍲 Piatti'], ['dolci', '🍰 Dolci'], ['snack', '🥨 Snack'], ['bevande', '🥤 Bevande'], ['integratori', '💊 Integratori']];
+  function fonteCorta(f) {
+    f = String(f || '');
+    if (/^CREA/.test(f)) return ['CREA', 'crea'];
+    if (/^USDA/.test(f)) return ['USDA', 'usda'];
+    if (/^Ciqual/.test(f)) return ['Ciqual', 'usda'];
+    if (/Open Food Facts/.test(f)) return ['etichette', ''];
+    if (f === 'piatto') return ['ricetta', ''];
+    return ['stima', ''];
+  }
+  function apriDispensa(catIniziale) {
+    let cat = typeof catIniziale === 'string' ? catIniziale : 'tutti';
+    apriFoglio('La dispensa', corpo => {
+      const tutti = self.CIBI || [];
+      corpo.appendChild(el('p', 'nota', tutti.length.toLocaleString('it-IT') + ' alimenti, valori per 100 g. Tocca un alimento per vedere porzioni, unità e come dirlo.'));
+      const campo = el('input', 'campo-largo');
+      campo.type = 'search'; campo.placeholder = 'parmigiano, orata, latte di capra…';
+      campo.setAttribute('autocorrect', 'off'); campo.setAttribute('autocapitalize', 'off'); campo.spellcheck = false;
+      corpo.appendChild(campo);
+      const chips = el('div', 'disp-cat');
+      const tasti = [];
+      for (const [k, nome] of CAT_DISPENSA) {
+        const n = k === 'tutti' ? tutti.length : tutti.filter(c => c.cat === k).length;
+        if (!n) continue;
+        const b = tasto('chip', nome, () => { cat = k; tasti.forEach(x => x.setAttribute('aria-pressed', String(x.dataset.k === k))); cerca(); });
+        b.dataset.k = k; b.setAttribute('aria-pressed', String(k === cat));
+        tasti.push(b); chips.appendChild(b);
+      }
+      corpo.appendChild(chips);
+      const conta = el('p', 'disp-conta');
+      corpo.appendChild(conta);
+      const lista = el('div', '');
+      corpo.appendChild(lista);
+      const piatta = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’-]/g, ' ');
+      const cerca = () => {
+        lista.textContent = '';
+        const parole = piatta(campo.value).split(/\s+/).filter(Boolean);
+        let trovati = tutti.filter(c => cat === 'tutti' || c.cat === cat);
+        if (parole.length) {
+          trovati = trovati.map(c => {
+            const nome = piatta(c.n), sin = piatta((c.s || []).join(' | '));
+            if (!parole.every(w => nome.includes(w) || sin.includes(w))) return null;
+            const punti = (nome.startsWith(parole[0]) ? 0 : parole.every(w => nome.includes(w)) ? 1 : 2) * 1000 + nome.length;
+            return [punti, c];
+          }).filter(Boolean).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+        } else trovati = trovati.slice().sort((a, b) => a.n.localeCompare(b.n, 'it'));
+        conta.textContent = trovati.length ? trovati.length.toLocaleString('it-IT') + (trovati.length === 1 ? ' alimento' : ' alimenti') + (trovati.length > 80 ? ' · ne mostro 80: scrivi per restringere' : '') : 'Nessun alimento con queste parole.';
+        for (const c of trovati.slice(0, 80)) {
+          const r = el('div', 'disp-riga');
+          r.appendChild(el('span', 'ic', iconaCibo({ cibo: c.id })));
+          const nm = el('span', 'nm', c.n);
+          const [fc, cl] = fonteCorta(c.f);
+          nm.appendChild(el('span', 'disp-fonte ' + cl, fc));
+          nm.appendChild(el('small', '', 'P ' + g1(c.p) + ' · C ' + g1(c.c) + ' · G ' + g1(c.g)));
+          r.appendChild(nm);
+          const kc = el('span', 'kc', n0(c.k));
+          kc.appendChild(el('small', '', 'kcal/100 g'));
+          r.appendChild(kc);
+          r.appendChild(barraMacro(c.p, c.c, c.g));
+          r.addEventListener('click', () => apriAlimento(c, cat));
+          lista.appendChild(r);
+        }
+      };
+      campo.addEventListener('input', cerca);
+      cerca();
+    });
+  }
+  function apriAlimento(c, catDispensa) {
+    apriFoglio(iconaCibo({ cibo: c.id }) + ' ' + c.n, corpo => {
+      const fonte = /^CREA/.test(c.f) ? 'Tabelle del CREA (italiane), codice ' + c.f.replace(/^CREA\s*/, '')
+        : /^USDA/.test(c.f) ? 'USDA FoodData Central, n. ' + c.f.replace(/^USDA\s*/, '')
+        : /^Ciqual/.test(c.f) ? 'Tabella Ciqual (ANSES), codice ' + c.f.replace(/^Ciqual\s*/, '')
+        : c.f === 'piatto' ? 'Calcolato dalla ricetta qui sotto (una stima: le dosi di casa cambiano)'
+        : /Open Food Facts/.test(c.f) ? c.f : 'Stima da etichette tipiche';
+      corpo.appendChild(el('p', 'nota', 'Per 100 g · fonte: ' + fonte));
+      const m = el('div', 'disp-macro');
+      for (const [cl, val, nome] of [['k', n0(c.k), 'kcal'], ['p', g1(c.p), 'proteine'], ['c', g1(c.c), 'carboidrati'], ['g', g1(c.g), 'grassi']]) {
+        const d = el('div', cl); d.appendChild(el('b', '', val)); d.appendChild(el('small', '', nome)); m.appendChild(d);
+      }
+      corpo.appendChild(m);
+      corpo.appendChild(barraMacro(c.p, c.c, c.g));
+      if (c.fib) corpo.appendChild(el('p', 'nota', 'Fibra ' + g1(c.fib) + ' g per 100 g.'));
+      if (c.nota) corpo.appendChild(el('p', '', 'Nota: ' + c.nota));
+      const q = c.d || 100;
+      corpo.appendChild(el('div', 'sottotitolo', 'Se non dici quanto'));
+      corpo.appendChild(el('p', '', g1(q) + ' g = ' + n0(c.k * q / 100) + ' kcal · P ' + g1(c.p * q / 100) + ' · C ' + g1(c.c * q / 100) + ' · G ' + g1(c.g * q / 100)));
+      const unita = Object.entries(c.u || {}).filter(([k]) => k !== 'piatto' || c.cat === 'piatti');
+      if (unita.length) {
+        const u = el('div', 'disp-unita');
+        for (const [k, gr] of unita) u.appendChild(el('span', '', '1 ' + k + ' = ' + g1(gr) + ' g · ' + n0(c.k * gr / 100) + ' kcal'));
+        corpo.appendChild(u);
+      }
+      if (c.ric && c.ric.length) {
+        if (!nomiDispensa) nomiDispensa = new Map((self.CIBI || []).map(x => [x.id, x.n]));
+        corpo.appendChild(el('div', 'sottotitolo', 'Ricetta di una porzione'));
+        const ul = el('ul', 'lista-semplice');
+        for (const [id, gr] of c.ric) ul.appendChild(el('li', '', (nomiDispensa.get(id) || id) + ' · ' + g1(gr) + ' g'));
+        corpo.appendChild(ul);
+      }
+      const altro = c.cotto || c.crudo;
+      if (altro) {
+        const x = (self.CIBI || []).find(y => y.id === altro);
+        if (x) {
+          const r = el('div', 'riga-tasti');
+          r.appendChild(tasto('tasto-secondario', (c.cotto ? 'Da cotto: ' : 'Da crudo: ') + n0(x.k) + ' kcal/100 g →', () => apriAlimento(x, catDispensa)));
+          corpo.appendChild(r);
+        }
+      }
+      if ((c.s || []).length) {
+        corpo.appendChild(el('div', 'sottotitolo', 'Come dirlo'));
+        corpo.appendChild(el('p', 'nota', c.s.slice(0, 14).map(s => '«' + s + '»').join(' · ') + (c.s.length > 14 ? ' e altri ' + (c.s.length - 14) + ' modi' : '')));
+      }
+      const r = el('div', 'riga-tasti colonna');
+      r.appendChild(tasto('tasto-primario', 'Aggiungilo alla frase', () => prodottoNellaFrase(c)));
+      r.appendChild(tasto('tasto-secondario', '← Torna alla dispensa', () => apriDispensa(catDispensa)));
+      corpo.appendChild(r);
+    });
+  }
+  let nomiDispensa = null;
   function apriCrediti() {
     apriFoglio('Da dove vengono i numeri', corpo => {
       const n = (self.CIBI || []).length;
       const usda = (self.CIBI || []).filter(c => /^USDA/.test(c.f)).length;
       corpo.appendChild(el('p', '', n + ' alimenti. ' + usda + ' con i valori del Dipartimento dell\'Agricoltura americano (USDA FoodData Central, SR Legacy, pubblico dominio), per 100 g di parte mangiabile.'));
       corpo.appendChild(el('p', '', 'Quelli segnati «stima» sono prodotti italiani che l\'USDA non ha (prosciutto crudo, mozzarella, fette biscottate, panettone…), con i valori tipici delle etichette, e i piatti di casa, calcolati dagli ingredienti di una porzione.'));
-      corpo.appendChild(el('p', '', 'Molti pesci: Tabelle di composizione degli alimenti del CREA (Centro di ricerca Alimenti e Nutrizione) e, per le specie che non ha, tabella Ciqual dell\'ANSES (Francia, Licence Ouverte).'));
+      const crea = (self.CIBI || []).filter(c => /^CREA/.test(c.f)).length, ciq = (self.CIBI || []).filter(c => /^Ciqual/.test(c.f)).length;
+      corpo.appendChild(el('p', '', crea + ' (carni, salumi, pesci, latte, formaggi, uova) con le Tabelle di composizione degli alimenti del CREA (Centro di ricerca Alimenti e Nutrizione, alimentinutrizione.it): per i prodotti italiani sono la fonte migliore. ' + ciq + ' (formaggi d\'oltralpe e le specie che il CREA non ha) con la tabella Ciqual dell\'ANSES (Francia, Licence Ouverte).'));
       corpo.appendChild(el('p', '', 'I carboidrati sono senza fibra, come sulle etichette europee.'));
       corpo.appendChild(el('p', '', 'Prodotti confezionati: dati © Open Food Facts contributors, licenza ODbL (openfoodfacts.org).'));
       corpo.appendChild(el('p', '', 'Lettore dei codici a barre: barcode-detector e zxing-wasm di Ze-Zheng Wu (licenza MIT), su ZXing-C++ (Apache 2.0).'));
@@ -4525,6 +4693,6 @@
     versione: VERSIONE, stato: () => stato, pref: () => pref, testoClaude, testoEsportazione, importaTesto, applicaProfilo,
     dispendio, tendenza, ritmo, vai, cambiaGiorno, salva, rileggi, anteprima: () => anteprima, statoVoce: () => statoVoce,
     controllaVersione, versionePronta: () => versionePronta, soliteSpese, oggi, frasiDaSistemare, elencoCopie, apriCopie,
-    ridisegna: () => { scrivi(); disegnaOggi(); }, mettiFissi, obiettiviDel, statoMemoria, compatta, espandi, apriCalendario, apriCercaPasti, diFila, riassuntoSettimana, testoSettimana, apriSettimana
+    ridisegna: () => { scrivi(); disegnaOggi(); }, mettiFissi, obiettiviDel, statoMemoria, compatta, espandi, apriCalendario, apriCercaPasti, apriDispensa, apriAlimento, diFila, riassuntoSettimana, testoSettimana, apriSettimana
   };
 })();

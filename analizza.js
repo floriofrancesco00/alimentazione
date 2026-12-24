@@ -351,9 +351,10 @@
       const id = k.join(' ');
       for (const p of k) PAROLE_NOTE.add(p);
       for (const p of pulite) PAROLE_NOTE.add(rad(p));
-      // i nomi con dentro un separatore si incollano prima di dividere la frase («pasta e fagioli»)
+      // i nomi con dentro un separatore si incollano prima di dividere la frase («pasta e fagioli»); dal 24/12/2026 anche
+      // quelli con «senza»: «latte senza lattosio» era latte e basta, perché dopo «senza» la frase non conta più niente
       const tutte = pulite.filter(p => p !== ',' && p !== ';');
-      if (tutte.some(p => SEPARATORI.has(p))) {
+      if (tutte.some(p => SEPARATORI.has(p) || NEGA.has(p))) {
         const parole = tutte.map(rad), nome = parole.join(' ');
         if (!giaMessi.has(c)) giaMessi.set(c, new Set());
         if (!giaMessi.get(c).has(nome)) { giaMessi.get(c).add(nome); FRASI_SEP.push({ parole, c }); }
@@ -774,6 +775,15 @@
         const senzaArt = cond.replace(/^(\w+) (?:il|lo|la|l|i|gli|le) /, '$1 ');
         const h = conosce(base + ' ' + cond) || conosce(base + ' ' + senzaArt);
         return h && !h.debole && h.c.f === 'piatto' && h.c.ric ? ` ${base} ${cond} ${stato}` : m;
+      });
+    // 24/12/2026, controllo largo: «pasta 120 grammi al ragù» erano pasta + 100 g di ragù a parte; i grammi in mezzo
+    // spezzavano il piatto come il «cotta» qui sopra. → «pasta al ragù 120 grammi» (la pasta cruda, come sempre). Solo con
+    // «al/alla/ai…»: dopo «con» può cominciare una lista («riso 100 g con pollo e zucchine» sono tre cose)
+    t = t.replace(new RegExp(' (' + FORMATI + '|riso) (\\d+(?:\\.\\d+)? ?(?:g|gr|grammi)) ((?:al|alla|allo|all|ai|agli|alle)(?: (?:il|lo|la|l|i|gli|le))? [a-z]+(?: (?:di|d|del|della) [a-z]+)?)(?= |$)', 'g'),
+      (m, base, quanto, cond) => {
+        const senzaArt = cond.replace(/^(\w+) (?:il|lo|la|l|i|gli|le) /, '$1 ');
+        const h = conosce(base + ' ' + cond) || conosce(base + ' ' + senzaArt);
+        return h && !h.debole && h.c.f === 'piatto' && h.c.ric ? ` ${base} ${cond} ${quanto}` : m;
       });
     // «pasta con il ragù, già cotta»: un «cotta/cotte/cotti/pronta» staccato da una virgola è lo stato del piatto detto
     // prima, non il prosciutto cotto (la forma femminile o plurale non può essere il «cotto»)
@@ -2715,7 +2725,7 @@
     const r1 = x => Math.round(x * 10) / 10;
     return {
       cibo: c.id, nome: c.n, g: Math.round(g * 10) / 10, k: Math.round(c.k * f), p: r1(c.p * f), c: r1(c.c * f), gr: r1(c.g * f),
-      fib: r1((c.fib || 0) * f), n: num, unita: unita || null, come, misura: mis, stima: c.f !== undefined && !/^(USDA|Open Food Facts|etichetta|tuo$)/.test(c.f),
+      fib: r1((c.fib || 0) * f), n: num, unita: unita || null, come, misura: mis, stima: c.f !== undefined && !/^(USDA|CREA|Ciqual|Open Food Facts|etichetta|tuo$)/.test(c.f),
       fonte: c.f || 'tuo', testo, dubbio
     };
   }
@@ -2762,7 +2772,7 @@
     return (forti.length ? forti : buoni).sort((a, b) => b.p - a.p).slice(0, max).map(x => x.c);
   }
 
-  const A = { VERSIONE: 18, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
+  const A = { VERSIONE: 19, carica, analizza, misura, ricalcola, cerca, norm, rad, chiave, numero, cibo: id => PER_ID[id], tutti: () => CIBI,
     PASTI, porzioni: () => PORZ_MIE };
   if (typeof module !== 'undefined' && module.exports) module.exports = A;
   radice.Analizza = A;
